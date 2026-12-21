@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/alerts",
+    "headers": {
+      "Authorization": "Bearer tk_fixture_ntfy_token",
+      "T": "Database unreachable",
+      "P": "urgent",
+      "Ta": "rotating_light,db",
+      "Click": "https://status.example.com/db",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "Primary SQLite health check failed."
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"id\":\"rJfwdrHU41IX\",\"time\":1797840542,\"expires\":1797883742,\"event\":\"message\",\"topic\":\"alerts\",\"title\":\"Database unreachable\",\"message\":\"Primary SQLite health check failed.\",\"priority\":5,\"tags\":[\"rotating_light\",\"db\"],\"click\":\"https://status.example.com/db\"}\n",
+    "json": {
+      "id": "rJfwdrHU41IX",
+      "time": 1797840542,
+      "expires": 1797883742,
+      "event": "message",
+      "topic": "alerts",
+      "title": "Database unreachable",
+      "message": "Primary SQLite health check failed.",
+      "priority": 5,
+      "tags": [
+        "rotating_light",
+        "db"
+      ],
+      "click": "https://status.example.com/db"
+    }
+  },
+  "meta": {
+    "server": "ntfy",
+    "image": "binwiederhier/ntfy:v2.38.4",
+    "version_output": "ntfy version 2.38.4",
+    "description": "POST publish with short header aliases T, P=urgent, Ta, Click"
+  }
+}

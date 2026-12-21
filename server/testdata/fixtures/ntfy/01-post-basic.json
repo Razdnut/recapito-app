@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/alerts",
+    "headers": {
+      "Authorization": "Bearer tk_fixture_ntfy_token",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "Nightly backup completed."
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"id\":\"CMccQxYUWPmO\",\"time\":1797840542,\"expires\":1797883742,\"event\":\"message\",\"topic\":\"alerts\",\"message\":\"Nightly backup completed.\"}\n",
+    "json": {
+      "id": "CMccQxYUWPmO",
+      "time": 1797840542,
+      "expires": 1797883742,
+      "event": "message",
+      "topic": "alerts",
+      "message": "Nightly backup completed."
+    }
+  },
+  "meta": {
+    "server": "ntfy",
+    "image": "binwiederhier/ntfy:v2.38.4",
+    "version_output": "ntfy version 2.38.4",
+    "description": "Basic POST publish with Bearer token and default priority"
+  }
+}

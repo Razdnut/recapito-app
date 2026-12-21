@@ -1,0 +1,12 @@
+.PHONY: check check-server check-web check-android
+
+check: check-server check-web check-android
+
+check-server:
+	cd server && go vet ./... && go test -count=1 ./... && go build ./...
+
+check-web:
+	cd web && npm run check
+
+check-android:
+	cd android && ./gradlew testDebugUnitTest assembleDebug

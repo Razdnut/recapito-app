@@ -1,0 +1,35 @@
+# OS and editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# Go / server
+server/bin/
+server/coverage.out
+*.test
+
+# Node / web
+web/node_modules/
+web/dist/
+web/.vite/
+web/coverage/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/*.iml
+android/.kotlin/
+android/captures/
+android/.cxx/
+
+# Local runtime data
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.local

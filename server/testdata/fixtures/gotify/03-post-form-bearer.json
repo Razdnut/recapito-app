@@ -1,0 +1,32 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/message",
+    "headers": {
+      "Authorization": "Bearer A_fixture_gotify_token",
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": "title=TLS+cert+expiring&message=Certificate+expires+in+3+days&priority=9"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"id\":3,\"appid\":1,\"message\":\"Certificate expires in 3 days\",\"title\":\"TLS cert expiring\",\"priority\":9,\"date\":\"2026-12-21T08:09:13.295276954Z\"}",
+    "json": {
+      "id": 3,
+      "appid": 1,
+      "message": "Certificate expires in 3 days",
+      "title": "TLS cert expiring",
+      "priority": 9,
+      "date": "2026-12-21T08:09:13.295276954Z"
+    }
+  },
+  "meta": {
+    "server": "gotify",
+    "image": "gotify/server:3.2.0",
+    "version_output": "{\"version\":\"3.2.0\",\"commit\":\"f9b1bc6572545ab1aaec99c5d928d7708711233b\",\"buildDate\":\"2026-12-04-20:41:00\"}",
+    "description": "POST /message with Authorization Bearer and form-urlencoded body (priority 9)"
+  }
+}

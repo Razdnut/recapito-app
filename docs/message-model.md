@@ -1,0 +1,88 @@
+# Internal Message Model and Priority Table
+
+Recapito translates every supported inbound protocol into a single internal `Message` structure before persisting it to SQLite and fanning it out to connected devices and the admin webapp.
+
+## Internal message schema
+
+Defined in `server/internal/model/message.go`:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | `string` | Yes | Stable unique identifier generated on receipt; clients deduplicate by `id` under at-least-once delivery. |
+| `cursor` | `int64` | When persisted | Strictly increasing server sequence number used for catch-up pagination and stream resume. |
+| `source.integration_id` | `string` | Yes | Internal identifier of the integration that accepted the message. |
+| `source.protocol` | `string` | Yes | One of `ntfy`, `gotify`, `discord`, `slack`. |
+| `source.name` | `string` | Optional | Human-readable integration label configured by the admin. |
+| `source.topic` | `string` | Optional | Topic name (used by `ntfy`). |
+| `received_at` | RFC3339 UTC | Yes | Server timestamp when the message was accepted. |
+| `title` | `string` | Optional | Plain text title. Never rendered as HTML. |
+| `text` | `string` | Conditional | Plain text body. Never rendered as HTML. At least one of `title`, `text`, or `metadata.embeds` must be non-empty. |
+| `priority.original.scale` | `string` | Yes | Native priority scale: `ntfy`, `gotify`, or `none`. |
+| `priority.original.value` | `int` | When scale != `none` | Native numeric priority value preserved verbatim. |
+| `priority.original.raw` | `string` | Optional | Original string alias when supplied (for example, `urgent` or `max` in ntfy). |
+| `priority.mapped` | `string` | Yes | Normalized internal level: `min`, `low`, `default`, `high`, or `urgent`. |
+| `priority.mapped_rank` | `int` | Yes | Numeric rank `1`..`5` matching `priority.mapped`. |
+| `priority.lossy` | `bool` | Yes | `true` when multiple distinct native priority values collapse into one mapped level. |
+| `metadata.tags` | `string[]` | Optional | Tags from ntfy (`Tags` / `X-Tags` / `Tag`). |
+| `metadata.click_url` | `string` | Optional | Action link (`Click` / `X-Click`). Opened only on explicit user tap. |
+| `metadata.icon_url` | `string` | Optional | Remote icon or avatar URL. Never fetched automatically. |
+| `metadata.embeds` | `EmbedSummary[]` | Optional | Supported subset of Discord-format embeds (`title`, `description`, `url`, `color`, `fields`). |
+| `metadata.fallback_notices` | `string[]` | Optional | Explicit notices recorded when an inbound payload includes unsupported sub-structures (such as unrecognized Slack blocks) represented as a readable fallback. |
+| `metadata.extras` | `map[string]string` | Optional | Bounded string key/value metadata. |
+
+### Untrusted content rule
+
+`title`, `text`, embed strings, and fallback notices are always treated as untrusted plain text:
+
+- The admin webapp and Android app must never render them as HTML.
+- Links and remote images are never fetched automatically; they require explicit user interaction.
+- Inbound HTTP action buttons (such as ntfy `Actions`) are rejected or disabled in v1.
+
+## Priority conversion table
+
+Protocols disagree on priority scales. Recapito preserves the native value in `priority.original` and maps it to a 5-level internal scale (`min` = 1, `low` = 2, `default` = 3, `high` = 4, `urgent` = 5) for notification channel selection and UI display.
+
+Because mapping from a finer scale loses granularity, UIs must not present a mapped level as identical to the original value when `priority.lossy` is `true`; detail views show both the mapped level and the original value.
+
+### ntfy (scale `ntfy`, 1–5, non-lossy)
+
+| ntfy input (header or JSON) | `original.value` | `mapped` | `mapped_rank` | `lossy` |
+|---|---:|---|---:|---|
+| `1` or `min` | `1` | `min` | `1` | `false` |
+| `2` or `low` | `2` | `low` | `2` | `false` |
+| `3`, `default`, or omitted | `3` | `default` | `3` | `false` |
+| `4` or `high` | `4` | `high` | `4` | `false` |
+| `5`, `max`, or `urgent` | `5` | `urgent` | `5` | `false` |
+| Any other value | — | Rejected (`400`) | — | — |
+
+### Gotify (scale `gotify`, 0–10, lossy)
+
+Gotify's `POST /message` accepts an integer priority (`0` when omitted, documented 0–10 scale). Recapito maps 0–10 to five levels and sets `lossy: true`:
+
+| Gotify `priority` | `original.value` | `mapped` | `mapped_rank` | `lossy` |
+|---|---:|---|---:|---|
+| `0` (or omitted) | `0` | `min` | `1` | `true` |
+| `1`, `2`, `3` | `1`–`3` | `low` | `2` | `true` |
+| `4`, `5`, `6` | `4`–`6` | `default` | `3` | `true` |
+| `7`, `8` | `7`–`8` | `high` | `4` | `true` |
+| `9`, `10` | `9`–`10` | `urgent` | `5` | `true` |
+| `< 0` or `> 10` | — | Rejected (`400`) | — | — |
+
+> Note: Gotify's official server accepts arbitrary integers outside 0–10 (see `docs/compatibility-matrix.md` and recorded fixtures). Recapito validates 0–10 explicitly in the internal model so priority behavior stays predictable and documented.
+
+### Discord- and Slack-format webhooks (scale `none`, non-lossy)
+
+| Protocol | `original.scale` | `original.value` | `mapped` | `mapped_rank` | `lossy` |
+|---|---|---|---|---:|---|
+| Discord webhook | `none` | omitted | `default` | `3` | `false` |
+| Slack webhook | `none` | omitted | `default` | `3` | `false` |
+
+## Android notification channel mapping (reference for Piece 6)
+
+| `mapped` | `mapped_rank` | Android channel importance |
+|---|---:|---|
+| `min` | `1` | `IMPORTANCE_MIN` |
+| `low` | `2` | `IMPORTANCE_LOW` |
+| `default` | `3` | `IMPORTANCE_DEFAULT` |
+| `high` | `4` | `IMPORTANCE_HIGH` |
+| `urgent` | `5` | `IMPORTANCE_HIGH` (distinct urgent channel) |

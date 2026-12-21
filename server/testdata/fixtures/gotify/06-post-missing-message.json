@@ -1,0 +1,29 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/message",
+    "headers": {
+      "X-Gotify-Key": "A_fixture_gotify_token",
+      "Content-Type": "application/json"
+    },
+    "body": "{\"title\": \"Missing message\"}"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"error\":\"Bad Request\",\"errorCode\":400,\"errorDescription\":\"Field 'message' is required\"}",
+    "json": {
+      "error": "Bad Request",
+      "errorCode": 400,
+      "errorDescription": "Field 'message' is required"
+    }
+  },
+  "meta": {
+    "server": "gotify",
+    "image": "gotify/server:3.2.0",
+    "version_output": "{\"version\":\"3.2.0\",\"commit\":\"f9b1bc6572545ab1aaec99c5d928d7708711233b\",\"buildDate\":\"2026-12-04-20:41:00\"}",
+    "description": "POST /message missing required message field rejected with 400"
+  }
+}

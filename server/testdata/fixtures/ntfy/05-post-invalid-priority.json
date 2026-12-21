@@ -1,0 +1,31 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/alerts",
+    "headers": {
+      "Authorization": "Bearer tk_fixture_ntfy_token",
+      "Priority": "9",
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "Invalid priority test."
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": "{\"code\":40007,\"http\":400,\"error\":\"invalid priority parameter\",\"link\":\"https://ntfy.sh/docs/publish/#message-priority\"}\n",
+    "json": {
+      "code": 40007,
+      "http": 400,
+      "error": "invalid priority parameter",
+      "link": "https://ntfy.sh/docs/publish/#message-priority"
+    }
+  },
+  "meta": {
+    "server": "ntfy",
+    "image": "binwiederhier/ntfy:v2.38.4",
+    "version_output": "ntfy version 2.38.4",
+    "description": "POST publish with invalid priority value rejected"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/alerts/json?poll=1&since=all",
+    "headers": {
+      "Authorization": "Bearer tk_fixture_ntfy_token"
+    },
+    "body": ""
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/x-ndjson; charset=utf-8"
+    },
+    "body": "{\"id\":\"CMccQxYUWPmO\",\"time\":1797840542,\"expires\":1797883742,\"event\":\"message\",\"topic\":\"alerts\",\"message\":\"Nightly backup completed.\"}\n{\"id\":\"hHPu95C5OiQh\",\"time\":1797840542,\"expires\":1797883742,\"event\":\"message\",\"topic\":\"alerts\",\"title\":\"Disk usage warning\",\"message\":\"Root volume at 91% — controllo richiesto ⚠️\",\"priority\":4,\"tags\":[\"warning\",\"server\"],\"click\":\"https://status.example.com/disk\"}\n{\"id\":\"rJfwdrHU41IX\",\"time\":1797840542,\"expires\":1797883742,\"event\":\"message\",\"topic\":\"alerts\",\"title\":\"Database unreachable\",\"message\":\"Primary SQLite health check failed.\",\"priority\":5,\"tags\":[\"rotating_light\",\"db\"],\"click\":\"https://status.example.com/db\"}\n",
+    "json": null
+  },
+  "meta": {
+    "server": "ntfy",
+    "image": "binwiederhier/ntfy:v2.38.4",
+    "version_output": "ntfy version 2.38.4",
+    "description": "GET JSON poll with since=all returns retained NDJSON messages"
+  }
+}
