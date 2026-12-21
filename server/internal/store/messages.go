@@ -261,6 +261,7 @@ type MessageFilter struct {
 	Protocol      string
 	MinRank       int
 	Query         string
+	ReceivedSince time.Time // zero means unset
 }
 
 // MessagePage is one page of List results.
@@ -306,6 +307,9 @@ func (s *Store) List(ctx context.Context, f MessageFilter) (MessagePage, error) 
 	}
 	if f.BeforeCursor > 0 {
 		where, args = append(where, "cursor < ?"), append(args, f.BeforeCursor)
+	}
+	if !f.ReceivedSince.IsZero() {
+		where, args = append(where, "received_at >= ?"), append(args, s.ms(f.ReceivedSince))
 	}
 	if f.IntegrationID != "" {
 		where, args = append(where, "integration_id = ?"), append(args, f.IntegrationID)
@@ -362,6 +366,16 @@ func (s *Store) List(ctx context.Context, f MessageFilter) (MessagePage, error) 
 	}
 	page.GapDetected = f.AfterCursor > 0 && f.AfterCursor < page.OldestAvailable-1
 	return page, nil
+}
+
+// CursorByID returns the cursor of the stored message with the given id.
+func (s *Store) CursorByID(ctx context.Context, id string) (int64, error) {
+	var cur int64
+	err := s.db.QueryRowContext(ctx, "SELECT cursor FROM messages WHERE id = ?", id).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return cur, err
 }
 
 // DeleteMessage removes one message and returns its cursor.

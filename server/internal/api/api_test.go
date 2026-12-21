@@ -298,7 +298,7 @@ func TestAdminSessionCookieAndCSRF(t *testing.T) {
 	}
 	a := admin{cookie: strings.TrimPrefix(strings.SplitN(cookie, ";", 2)[0], "recapito_session="), csrf: r.json(t)["csrf_token"].(string)}
 
-	create := map[string]string{"name": "Kuma", "protocol": "ntfy"}
+	create := map[string]string{"name": "Kuma", "protocol": "ntfy", "topic": "alerts"}
 	wantStatus(t, "mutation without CSRF", e.do(req{method: "POST", path: "/api/v1/admin/integrations", cookie: a.cookie, body: create}), 403)
 	wantStatus(t, "mutation with wrong CSRF", e.do(req{method: "POST", path: "/api/v1/admin/integrations", cookie: a.cookie, csrf: "nope", body: create}), 403)
 	wantStatus(t, "mutation with CSRF", e.do(a.req("POST", "/api/v1/admin/integrations", create)), 201)

@@ -156,6 +156,9 @@ func (s *Server) handleGetIntegration(w http.ResponseWriter, r *http.Request) {
 		s.storeError(w, "get integration", err)
 		return
 	}
+	if !i.Enabled {
+		s.hub.DisconnectDevice(ntfyIntegrationKey(i.ID))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"integration": i})
 }
 
@@ -218,6 +221,7 @@ func (s *Server) handleRotateIntegration(w http.ResponseWriter, r *http.Request)
 		s.storeError(w, "rotate integration", err)
 		return
 	}
+	s.hub.DisconnectDevice(ntfyIntegrationKey(i.ID))
 	s.credentialResponse(r, i, cred, http.StatusOK, w)
 }
 
@@ -229,6 +233,7 @@ func (s *Server) handleDeleteIntegration(w http.ResponseWriter, r *http.Request)
 		s.storeError(w, "delete integration", err)
 		return
 	}
+	s.hub.DisconnectDevice(ntfyIntegrationKey(r.PathValue("id")))
 	w.WriteHeader(http.StatusNoContent)
 }
 

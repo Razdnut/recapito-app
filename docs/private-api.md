@@ -9,7 +9,7 @@ This document specifies Recapito's private API used by the Android app and the a
   - `ntfy.example.com` -> ntfy receiver routes
   - `gotify.example.com` -> Gotify receiver routes
   - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`)
-- **Single-host mode**: Supported when paths are reserved (`/api/`, `/hooks/`, `/healthz`, `/assets/` cannot be used as ntfy topics).
+- **Single-host mode**: Supported when paths are reserved (`api`, `hooks`, `healthz`, `assets` and `message` cannot be used as ntfy topics; the server refuses them when the integration is created).
 - **Transport**: HTTPS with a valid certificate behind a reverse proxy configured for long-lived connections and WebSocket/SSE upgrades. Secret path segments (`/hooks/...`) must be masked in both server and reverse proxy logs.
 - **No bodies in logs**: Request and message bodies are never written to logs.
 
@@ -19,7 +19,7 @@ Three distinct credential classes exist; none can substitute for another:
 
 1. **Source credentials** (inbound receivers only):
    - Random high-entropy tokens, stored server-side only as cryptographic hashes.
-   - Write-only for one integration; cannot read messages or publish to another integration.
+   - Publishes to one integration only. The one read it has is an ntfy integration's own topic through `GET /{topic}/json`; it cannot use the private API or publish to another integration.
    - Plaintext shown once at creation or rotation.
 2. **Device credentials** (Android clients):
    - Issued per paired device via an admin-generated pairing token (URL + secret or QR code).

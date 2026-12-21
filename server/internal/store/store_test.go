@@ -130,7 +130,7 @@ func TestCredentialsStoredHashedOnly(t *testing.T) {
 func TestRetentionDefaultsToTwelveHours(t *testing.T) {
 	st, clk, _ := newStore(t)
 	ctx := context.Background()
-	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	set, _ := st.Settings(ctx)
 	if set.RetentionHours != 12 {
 		t.Fatalf("default retention = %d, want 12", set.RetentionHours)
@@ -167,7 +167,7 @@ func TestRetentionDefaultsToTwelveHours(t *testing.T) {
 func TestStorageLimitDropsOldestKeepsNewest(t *testing.T) {
 	st, _, _ := newStore(t)
 	ctx := context.Background()
-	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	big := strings.Repeat("x", 300<<10)
 	var ids []string
 	for i := 0; i < 3; i++ {
@@ -203,7 +203,7 @@ func TestStorageLimitDropsOldestKeepsNewest(t *testing.T) {
 func TestCursorPagingAndGap(t *testing.T) {
 	st, _, _ := newStore(t)
 	ctx := context.Background()
-	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	for _, txt := range []string{"a", "b", "c", "d", "e"} {
 		if _, err := st.InsertMessage(ctx, msgFor(integ, txt)); err != nil {
 			t.Fatal(err)
@@ -313,7 +313,7 @@ func TestSingleAdminAndSessionNeedsCurrentPassword(t *testing.T) {
 func TestSourceInsertRechecksCredentialAtCommit(t *testing.T) {
 	st, _, _ := newStore(t)
 	ctx := context.Background()
-	integ, cred, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, cred, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	if _, err := st.InsertSourceMessage(ctx, msgFor(integ, "ok"), cred); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestSourceInsertRechecksCredentialAtCommit(t *testing.T) {
 func TestRetainedByteTotalMatchesRows(t *testing.T) {
 	st, clk, _ := newStore(t)
 	ctx := context.Background()
-	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	check := func(when string) {
 		t.Helper()
 		var stat, sum int64
@@ -390,7 +390,7 @@ func TestOpenUsesLiteralPath(t *testing.T) {
 func TestPairDeviceReturnsCursorFromSameTransaction(t *testing.T) {
 	st, _, _ := newStore(t)
 	ctx := context.Background()
-	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "")
+	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	st.InsertMessage(ctx, msgFor(integ, "a"))
 	st.InsertMessage(ctx, msgFor(integ, "b"))
 	tok, _, _ := st.CreatePairingToken(ctx, time.Minute)

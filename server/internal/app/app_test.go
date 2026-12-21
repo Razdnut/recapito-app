@@ -127,7 +127,7 @@ func login(t *testing.T, c *child) map[string]string {
 
 func newIntegration(t *testing.T, c *child, adm map[string]string) string {
 	t.Helper()
-	status, body, _ := call(t, "POST", c.url+"/api/v1/admin/integrations", adm, map[string]string{"name": "Kuma", "protocol": "ntfy"})
+	status, body, _ := call(t, "POST", c.url+"/api/v1/admin/integrations", adm, map[string]string{"name": "Kuma", "protocol": "ntfy", "topic": "alerts"})
 	if status != 201 {
 		t.Fatalf("create integration = %d %s", status, body)
 	}

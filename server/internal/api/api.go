@@ -126,6 +126,15 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("POST /api/v1/ingest", s.handleIngest)
 
+	// Receivers. Literal paths above and below win over the {topic} wildcard,
+	// which is why store.ValidNtfyTopic keeps those names out of topics.
+	mux.HandleFunc("POST /message", s.handleGotifyMessage)
+	mux.HandleFunc("POST /{$}", s.handleNtfyPublishJSON)
+	mux.HandleFunc("PUT /{$}", s.handleNtfyPublishJSON)
+	mux.HandleFunc("POST /{topic}", s.handleNtfyPublish)
+	mux.HandleFunc("PUT /{topic}", s.handleNtfyPublish)
+	mux.HandleFunc("GET /{topic}/json", s.handleNtfySubscribe)
+
 	mux.HandleFunc("POST /api/v1/devices/pair", s.handlePair)
 	mux.HandleFunc("GET /api/v1/device/me", s.handleDeviceMe)
 	mux.HandleFunc("DELETE /api/v1/device/me", s.handleDeviceSelfRevoke)

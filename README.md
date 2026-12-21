@@ -29,6 +29,7 @@ Or run each component individually:
 
 - [Server core: running, configuration, credentials](docs/server-core.md)
 - [Message model and priority table](docs/message-model.md)
+- [ntfy and Gotify receivers](docs/receivers-ntfy-gotify.md)
 - [Private API specification](docs/private-api.md)
 - [Compatibility matrix](docs/compatibility-matrix.md)
 - [Edge-case list](docs/edge-cases.md)

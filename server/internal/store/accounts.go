@@ -156,6 +156,24 @@ func scanIntegration(row interface{ Scan(...any) error }) (Integration, error) {
 	return i, nil
 }
 
+// reservedTopics are first path segments the server serves itself; an ntfy
+// topic with one of these names would collide on a single host.
+var reservedTopics = map[string]bool{"api": true, "hooks": true, "healthz": true, "assets": true, "message": true}
+
+// ValidNtfyTopic reports whether topic is usable as an ntfy topic: 1-64 of
+// letters, digits, "_" or "-", and not a reserved path segment.
+func ValidNtfyTopic(topic string) bool {
+	if topic == "" || len(topic) > 64 || reservedTopics[strings.ToLower(topic)] {
+		return false
+	}
+	for _, c := range topic {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 // CreateIntegration adds an integration and returns it with its plaintext
 // credential, which is not stored and cannot be read again.
 func (s *Store) CreateIntegration(ctx context.Context, name, protocol, topic string) (Integration, string, error) {
@@ -164,7 +182,11 @@ func (s *Store) CreateIntegration(ctx context.Context, name, protocol, topic str
 		return Integration{}, "", ErrInvalid
 	}
 	switch protocol {
-	case "ntfy", "gotify", "discord", "slack":
+	case "ntfy":
+		if !ValidNtfyTopic(topic) {
+			return Integration{}, "", ErrInvalid
+		}
+	case "gotify", "discord", "slack":
 	default:
 		return Integration{}, "", ErrInvalid
 	}

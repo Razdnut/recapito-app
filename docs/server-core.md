@@ -1,6 +1,6 @@
 # Server core
 
-The Go server in `server/` stores messages in SQLite, authenticates three separate credential classes, and serves the private API in [private-api.md](private-api.md). Protocol receivers (ntfy, Gotify, Discord, Slack) and the web UI plug into it in later pieces.
+The Go server in `server/` stores messages in SQLite, authenticates three separate credential classes, and serves the private API in [private-api.md](private-api.md). The ntfy and Gotify receivers ([receivers-ntfy-gotify.md](receivers-ntfy-gotify.md)) plug into it; the Discord and Slack receivers and the web UI come in later pieces.
 
 ## Running
 
@@ -55,7 +55,7 @@ The source credential appears in the response that creates or rotates an integra
 
 ## Saved before answering
 
-`POST /api/v1/ingest` (source credential, JSON `title`, `text`, optional `priority` 1–5 or `min`…`max`) answers `201` only after the message is committed to SQLite with `synchronous=FULL`. Streams are told afterwards, so a client never sees a message a crash could lose. This endpoint is the shared entry point until the protocol receivers arrive; they reuse the same store call.
+`POST /api/v1/ingest` (source credential, JSON `title`, `text`, optional `priority` 1–5 or `min`…`max`) answers `201` only after the message is committed to SQLite with `synchronous=FULL`. Streams are told afterwards, so a client never sees a message a crash could lose. The protocol receivers reuse the same store call.
 
 ## Logs
 
@@ -63,4 +63,4 @@ Each request logs one line: route pattern (not the URL), status and duration. Bo
 
 ## Not in this piece
 
-WebSocket fallback for the event stream (SSE is implemented), the protocol receivers, the web UI, TLS (use a reverse proxy) and container packaging.
+WebSocket fallback for the event stream (SSE is implemented), the Discord and Slack receivers, the web UI, TLS (use a reverse proxy) and container packaging.
