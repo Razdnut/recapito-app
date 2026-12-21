@@ -53,6 +53,6 @@ If restore fails validation, inspect the error before restarting. Restore drills
 ## Update and roll back
 
 1. Take a backup and record the current version. For Compose, use `docker compose exec recapito recapito version`; for systemd, use `/usr/local/bin/recapito version`.
-2. For Compose, set `RECAPITO_VERSION` to the new tag in `.env`, then run `docker compose pull recapito && docker compose up -d recapito`. For systemd, save the old binary, install the new one, then restart `recapito.service`.
+2. For Compose, select the new tag. In a folder written by `deploy/generate-compose.sh`, run it again with `--force`, the same `--out` and `--data`, and the new `--version`; for the `deploy/` example, set `RECAPITO_VERSION` in `.env`. Then run `docker compose pull recapito && docker compose up -d recapito`. For systemd, save the old binary, install the new one, then restart `recapito.service`.
 3. Check `/healthz`, sign in, and confirm a test delivery on the new version.
 4. If you have to roll back, select the old image tag or reinstall the saved old binary and restart. If startup reports that the database schema is newer than the binary supports, stop Recapito and restore the pre-update snapshot with the old version selected. You will lose changes made after that snapshot.

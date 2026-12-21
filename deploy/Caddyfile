@@ -14,7 +14,9 @@
 	}
 }
 
-{$RECAPITO_DOMAIN} {
+# The HTTPS port people use. Caddy names it in the redirect from plain HTTP
+# only when it is part of the site address, not when set as https_port.
+{$RECAPITO_DOMAIN}:{$RECAPITO_HTTPS_PORT:443} {
 	log {
 		output stdout
 		format filter {

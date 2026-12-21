@@ -1,17 +1,20 @@
 # Recapito behind Caddy, which gets and renews the HTTPS certificate.
-# See docs/install.md. Copy .env.example to .env and set RECAPITO_DOMAIN.
+# See docs/install.md. Either run generate-compose.sh, which writes a copy of
+# this file with your domain, port and data folder filled in, or copy
+# .env.example to .env and set RECAPITO_DOMAIN.
 services:
   recapito:
-    image: ghcr.io/razdnut/recapito:${RECAPITO_VERSION:-latest}
+    image: ${RECAPITO_IMAGE:-ghcr.io/razdnut/recapito}:${RECAPITO_VERSION:-latest}
     restart: unless-stopped
     environment:
-      RECAPITO_PUBLIC_URL: https://${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}
+      RECAPITO_PUBLIC_URL: ${RECAPITO_PUBLIC_URL:-https://${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}}
       # Caddy is the only client of this container and sets X-Forwarded-For,
       # so rate limits see the real sender, not Caddy.
       RECAPITO_TRUST_FORWARDED_FOR: "true"
       RECAPITO_SECURE_COOKIES: "true"
     volumes:
-      - recapito-data:/data
+      # A volume name, or a host folder owned by UID and GID 10001.
+      - ${RECAPITO_DATA:-recapito-data}:/data
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -23,10 +26,14 @@ services:
     depends_on: [recapito]
     environment:
       RECAPITO_DOMAIN: ${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}
+      # Caddy listens on the published port itself, so its redirect from
+      # plain HTTP names the port people use.
+      RECAPITO_HTTPS_PORT: "${RECAPITO_HTTPS_PORT:-443}"
     ports:
+      # Port 80 stays open: certificate issuance and the redirect to HTTPS use it.
       - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${RECAPITO_HTTPS_PORT:-443}:${RECAPITO_HTTPS_PORT:-443}"
+      - "${RECAPITO_HTTPS_PORT:-443}:${RECAPITO_HTTPS_PORT:-443}/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

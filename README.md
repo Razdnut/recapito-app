@@ -42,7 +42,7 @@ curl --fail --retry 5 --retry-all-errors http://127.0.0.1:8080/healthz
 
 Once the health check returns `{"status":"ok"}`, open <http://127.0.0.1:8080> and sign in as `admin`. Create an integration, copy its credential before leaving the page, then use **Send test message** and check **History**. To verify a real sender, use the [receiver example for its protocol](docs/protocols.md).
 
-`docker stop recapito` stops the server but keeps its database. For other machines or devices, use [Compose with HTTPS](docs/install.md#compose-with-caddy) instead of exposing this HTTP setup.
+`docker stop recapito` stops the server but keeps its database. For other machines or devices, generate a [Compose setup with HTTPS](docs/install.md#compose-with-caddy) for your domain instead of exposing this HTTP setup.
 
 ## Sender compatibility
 
@@ -73,4 +73,4 @@ Start with the [documentation index](docs/README.md) for the full guide, includi
 
 ## In italiano
 
-Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, usa [Compose con HTTPS](docs/install.md#compose-with-caddy). L'app Android è ancora una base di sviluppo e non riceve notifiche.
+Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati. L'app Android è ancora una base di sviluppo e non riceve notifiche.

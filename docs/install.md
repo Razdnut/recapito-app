@@ -12,12 +12,11 @@ To try the image built from your checkout, install Docker with Buildx and run `m
 
 ## Compose with Caddy
 
-Requires Docker Compose v2 and a DNS name pointing at your host. For Caddy to obtain a public certificate with the supplied configuration, route inbound TCP ports 80 and 443 to it. Run the following from the checked-out repository in Bash:
+Requires Docker Compose v2 and a DNS name pointing at your host. For Caddy to obtain a public certificate with the supplied configuration, route inbound TCP ports 80 and 443 to it. Run the following from the checked-out repository in Bash, with your own domain:
 
 ```bash
-cd deploy
-cp .env.example .env
-# Edit .env: set RECAPITO_DOMAIN and select an available RECAPITO_VERSION.
+deploy/generate-compose.sh --domain push.example.com --out ~/recapito
+cd ~/recapito
 docker compose pull
 
 read -rsp 'Admin password (12+ characters): ' PW; echo
@@ -28,11 +27,27 @@ docker compose up -d
 docker compose ps
 ```
 
-Open `https://<RECAPITO_DOMAIN>/`, sign in as `admin`, and [verify a delivery](admin-webapp.md#verify-a-delivery). `curl --fail https://<RECAPITO_DOMAIN>/healthz` should return `{"status":"ok"}` after startup. If it does not, see [troubleshooting](troubleshooting.md).
+Open `https://<domain>/`, sign in as `admin`, and [verify a delivery](admin-webapp.md#verify-a-delivery). `curl --fail https://<domain>/healthz` should return `{"status":"ok"}` after startup. If it does not, see [troubleshooting](troubleshooting.md).
+
+The generator writes `compose.yaml` with your values filled in and a copy of the [Caddyfile](../deploy/Caddyfile) into the output folder, so that folder needs no `.env`. It builds `compose.yaml` from [`deploy/compose.yaml`](../deploy/compose.yaml) and adds no other settings. It also creates the data folder and gives it to UID and GID `10001`, the user the image runs as. Run `deploy/generate-compose.sh --help` for all options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--domain` | required | Public host name. Caddy obtains its certificate, and Recapito shows it in sender and phone addresses. |
+| `--port` | `443` | HTTPS port that people and senders use. Port 80 stays published for the certificate and the redirect to HTTPS. |
+| `--data` | `<out>/data` | Host folder for the SQLite database. It must be empty unless UID `10001` can already write to it. |
+| `--out` | `./recapito` | Folder that receives `compose.yaml` and `Caddyfile`. |
+| `--version` | `latest` | Image tag. Pin an existing version for repeatable updates and rollbacks. |
+| `--image` | `ghcr.io/razdnut/recapito` | Image name without the tag, such as `recapito` with `--version dev` for a [local build](#image-access-and-local-build). |
+| `--force` | off | Replace an existing `compose.yaml` and `Caddyfile`. The data folder is never emptied. |
+
+With a port other than 443, people and senders use `https://<domain>:<port>/`. Caddy then obtains the certificate through port 80 only, so port 80 must still reach the host. As a regular user, the generator sets the folder's owner from a short-lived container, which needs the image to be available. If it cannot, it prints a `sudo install` command that creates the folder with the right owner.
+
+To change a value later, run the generator again with `--force` and the same `--out` and `--data`, then `docker compose up -d`. To configure the example in place instead, copy `deploy/.env.example` to `deploy/.env`, set `RECAPITO_DOMAIN` and any optional values it lists, and run the same commands from `deploy/`.
 
 Caddy terminates HTTPS, forwards the SSE stream without buffering, and removes secret-bearing fields from its logs. Recapito only exposes its internal port to the Compose network. Do not publish that port directly: the Compose config enables forwarded client addresses on the assumption that Caddy is the only proxy to Recapito. See [security](security.md) before substituting a proxy.
 
-`docker compose down` stops both services while keeping their volumes. Do not use `docker compose down -v` unless you intend to delete the database and Caddy's state.
+`docker compose down` stops both services while keeping their data. Do not use `docker compose down -v` unless you intend to delete Caddy's state and, with the `deploy/` example's named volume, the database. A data folder from the generator is never removed by Compose.
 
 ## Binary with systemd
 

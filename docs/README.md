@@ -4,7 +4,7 @@ Recapito receives notifications from tools that can send to your URL, normalizes
 
 ## Set up and connect
 
-1. [Install Recapito](install.md): try the Alpine container, deploy Compose with Caddy, or install a binary under systemd.
+1. [Install Recapito](install.md): try the Alpine container, generate a Compose folder with Caddy for your domain, port, and data folder, or install a binary under systemd.
 2. [Use the admin web app](admin-webapp.md): sign in, create an integration, verify a delivery, and manage its credential.
 3. [Connect a sender](protocols.md): send a first notification via [ntfy](protocols.md#ntfy), [Gotify](protocols.md#gotify), [Discord format](protocols.md#discord-format), [Slack format](protocols.md#slack-format), or the [shared Recapito endpoint](protocols.md#shared-recapito-endpoint).
 

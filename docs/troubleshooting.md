@@ -6,7 +6,8 @@
 | --- | --- |
 | Docker reports `unauthorized` or `denied` | Check that the selected tag exists and your GitHub account has package read access. See [image access](install.md#image-access-and-local-build). |
 | Container exits or `/healthz` is not OK | Start with `docker compose ps` and `docker compose logs recapito`, or `systemctl status recapito.service` and `journalctl -u recapito.service`. Confirm the database path is persistent and writable by the service account. |
-| Browser cannot reach the HTTPS URL | Check DNS, reachability of ports 80 and 443, and `docker compose logs caddy` or `journalctl -u caddy`. Check the certificate and do not bypass certificate verification for a live deployment. |
+| `docker compose logs recapito` shows `unable to open database file` with a data folder | The folder must be writable by UID and GID `10001`. Run `deploy/generate-compose.sh` again with `--force` and the same `--out` and `--data`, or run `sudo chown -R 10001:10001` on the folder. |
+| Browser cannot reach the HTTPS URL | Check DNS, reachability of port 80 and your HTTPS port (443 unless you chose another), and `docker compose logs caddy` or `journalctl -u caddy`. Check the certificate and do not bypass certificate verification for a live deployment. |
 | `/healthz` works but `/` shows no UI | The binary may not include web assets. Use the container, or rebuild with `make build` from the repository root. |
 | Sign-in fails or returns to the login screen | Confirm the username and password were set in the active database. If valid sign-in does not persist, check the URL, HTTPS, and cookie settings. For isolated HTTP, follow the loopback quick start. |
 | Startup says the schema is newer than supported | Start the newer binary or [restore a pre-update snapshot](backup.md#update-and-roll-back) under the older version. |

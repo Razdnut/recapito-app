@@ -9,6 +9,7 @@ on:
       - web/**
       - deploy/**
       - scripts/smoke-image.sh
+      - scripts/smoke-compose.sh
       - .github/workflows/image.yml
   push:
     branches: [main]
@@ -27,6 +28,8 @@ jobs:
           docker buildx build --load --build-arg VERSION=new -t recapito:new .
       - name: First run, Caddy, stream, log masking, backup, update, rollback, restore
         run: scripts/smoke-image.sh recapito:old recapito:new
+      - name: Generated Compose folder with a chosen HTTPS port and data folder
+        run: scripts/smoke-compose.sh recapito:new
 
   publish:
     name: Build and publish (amd64, arm64)

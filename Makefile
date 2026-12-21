@@ -1,4 +1,4 @@
-.PHONY: image smoke-image build check check-server check-web check-android
+.PHONY: image smoke-image smoke-compose build check check-server check-web check-android
 
 check: check-server check-web check-android
 
@@ -26,3 +26,8 @@ smoke-image:
 	docker buildx build --load --build-arg VERSION=old -t recapito:old .
 	docker buildx build --load --build-arg VERSION=new -t recapito:new .
 	scripts/smoke-image.sh recapito:old recapito:new
+
+# Needs Docker with buildx, jq and curl. Writes a Compose folder with
+# deploy/generate-compose.sh for a local port and data folder, then starts it.
+smoke-compose: image
+	scripts/smoke-compose.sh recapito:dev
