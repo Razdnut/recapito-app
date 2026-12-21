@@ -1,0 +1,23 @@
+# Development and checks
+
+| Directory | Contents |
+| --- | --- |
+| `server/` | Go server, embedded web assets, SQLite store, receiver adapters, and replay tests. |
+| `web/` | React, TypeScript, and Vite admin application. |
+| `android/` | Kotlin and Jetpack Compose starter app. |
+| `deploy/` | Compose, Caddy, and systemd examples. |
+| `scripts/` | Sender recording and container smoke journeys. |
+
+## Prerequisites
+
+Use Go as specified in [`server/go.mod`](../server/go.mod), Node.js 24 and npm as in [CI](../.github/workflows/ci.yml), and [JDK 21 with Android SDK Platform 35](android.md#build-the-starter-apk) for Android. Docker with Buildx is only needed for building container images; the Docker daemon is also required for the sender journeys.
+
+```bash
+(cd web && npm ci)
+make check
+make build
+```
+
+`make check` runs server vet, unit tests, and build; web typechecking, tests, and build; and Android unit tests and debug APK assembly. `make check-server`, `make check-web`, and `make check-android` run the individual checks. `make build` embeds the web UI in `server/bin/recapito`; building the Go server alone from a clean checkout omits the UI.
+
+For broader coverage, `make smoke-image` builds two images and runs the container journey through Caddy, including streaming, log masking, backup, update, rollback, and restore. [`scripts/e2e-senders.sh`](../scripts/e2e-senders.sh) runs external sender containers and writes recordings; read the script's requirements and output locations before running it. Neither journey is part of `make check`. See the [fixture index](../server/testdata/fixtures/README.md) and [compatibility matrix](compatibility-matrix.md) before making an interoperability claim.

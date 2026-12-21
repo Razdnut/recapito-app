@@ -1,42 +1,76 @@
-# Recapito
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/recapito-logo-dark.svg">
+    <img src="docs/brand/recapito-logo.svg" alt="Recapito" width="270">
+  </picture>
+  <p><strong>A self-hosted inbox for alerts from your tools.</strong></p>
+  <p>
+    <a href="https://github.com/Razdnut/Recapito/actions/workflows/ci.yml"><img src="docs/images/badge-checks.svg" alt="CI workflow"></a>
+    <a href="https://github.com/Razdnut/Recapito/actions/workflows/image.yml"><img src="docs/images/badge-alpine.svg" alt="Alpine image workflow"></a>
+  </p>
+  <p><a href="#quick-start">Quick start</a> · <a href="#sender-compatibility">Compatibility</a> · <a href="docs/README.md">Documentation</a> · <a href="#in-italiano">Italiano</a></p>
+</div>
 
-Recapito is a self-hosted notification server with multiple receive interfaces (ntfy, Gotify, Discord-format webhooks, and Slack-format webhooks), an admin web application, and an Android client.
+Recapito receives alerts from tools that let you configure a destination URL. Point them at your server, then see what arrived in the admin web app. Nothing is forwarded to Discord or Slack.
 
-## Repository layout
+- **One server:** The Go binary embeds the admin web app and stores messages in a local SQLite database. Run it on its own or in the Alpine image for `linux/amd64` and `linux/arm64`.
+- **Credentials per integration:** Create or disable a sender, rotate its credential, and review its recent deliveries from the browser.
+- **Storage you control:** Set retention through the admin API, take consistent snapshots while the server is running, and restore them with the same executable.
 
-- `server/` — Go backend (storage, credentials, admin sessions, API, internal message model, receive prototype, fixtures, and tests)
-- `web/` — TypeScript, React, and Vite admin web application
-- `android/` — Kotlin and Jetpack Compose Android application
-- `docs/` — Architecture contracts, internal message model, priority table, private API specification, compatibility matrix, and edge-case list
+## Quick start
 
-## Running checks
-
-Run all three build and test checks from the repository root:
+Try the Alpine image on your machine with Docker and Bash. The admin interface and receiver endpoints will only be reachable from the Docker host. If GHCR denies the pull, follow [registry access or local build](docs/install.md#image-access-and-local-build).
 
 ```bash
-make check
+IMAGE=ghcr.io/razdnut/recapito:latest
+docker volume create recapito-data
+
+read -rsp 'Admin password (12+ characters): ' PW; echo
+printf '%s\n' "$PW" | docker run --rm -i \
+  --mount source=recapito-data,target=/data \
+  "$IMAGE" set-admin-password admin
+unset PW
+
+docker run -d --name recapito --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --mount source=recapito-data,target=/data \
+  -p 127.0.0.1:8080:8080 \
+  -e RECAPITO_SECURE_COOKIES=false \
+  "$IMAGE"
+curl --fail --retry 5 --retry-all-errors http://127.0.0.1:8080/healthz
 ```
 
-Or run each component individually:
+Once the health check returns `{"status":"ok"}`, open <http://127.0.0.1:8080> and sign in as `admin`. Create an integration, copy its credential before leaving the page, then use **Send test message** and check **History**. To verify a real sender, use the [receiver example for its protocol](docs/protocols.md).
 
-- Server: `make check-server` (`cd server && go vet ./... && go test ./... && go build ./...`)
-- Web: `make check-web` (`cd web && npm ci && npm run check`)
-- Android: `make check-android` (`cd android && ./gradlew testDebugUnitTest assembleDebug`)
+`docker stop recapito` stops the server but keeps its database. For other machines or devices, use [Compose with HTTPS](docs/install.md#compose-with-caddy) instead of exposing this HTTP setup.
 
-> Note: Android builds target JDK 21. Set `JAVA_HOME` to a JDK 21 installation if your default JDK is newer.
+## Sender compatibility
+
+| Format | What Recapito accepts | Evidence and limits |
+| --- | --- | --- |
+| **ntfy** | Text or JSON publish, plus polling and streaming on `/{topic}/json` | Fixtures from ntfy **2.38.4**. No attachments, actions, or ntfy SSE/raw/WebSocket endpoints. |
+| **Gotify** | `POST /message` with an application token | Fixtures from Gotify **3.2.0**. No app management or Gotify client stream. |
+| **Discord webhook** | Custom URL with text and a subset of embeds | Recorded sender tests with Kuma, Grafana, Home Assistant `rest_command`, and curl. No files, threads, or interactive components. |
+| **Slack webhook** | Custom URL with text, selected blocks, and legacy attachments | Recorded sender tests with the same tools. Unsupported blocks may fall back to text; no Slack account, OAuth, or interactive actions. |
+
+See the [versioned compatibility matrix](docs/compatibility-matrix.md) for what each sender test exercised. This is not a drop-in replacement for any of the upstream servers or official clients. The [Android app](docs/android.md) is a starter build, not a notification client yet.
+
+## Admin web app
+
+![Recapito admin app with four enabled integrations on the left and a form for adding another on the right](docs/images/integrations.png)
+
+The **Integrations** screen shows the last delivery time for each sender and lets you add another. Open an integration to see its retained messages or rotate its credential.
 
 ## Documentation
 
-- [Install, update, back up and restore (container, Compose with Caddy, systemd)](docs/install.md)
-- [Server core: running, configuration, credentials](docs/server-core.md)
-- [Admin web application: build, screens, security](docs/admin-webapp.md)
-- [Discord- and Slack-format receivers](docs/webhook-receivers.md)
-- [Message model and priority table](docs/message-model.md)
-- [ntfy and Gotify receivers](docs/receivers-ntfy-gotify.md)
-- [Private API specification](docs/private-api.md)
-- [Compatibility matrix](docs/compatibility-matrix.md)
-- [Edge-case list](docs/edge-cases.md)
-- [Brand: logo, app icon and colours](docs/brand/README.md)
-- [Recorded fixtures](server/testdata/fixtures/README.md)
+| Get started | Operate and maintain | Reference |
+| --- | --- | --- |
+| [Install with Docker or systemd](docs/install.md) | [Back up, update, and restore](docs/backup.md) | [Private API and device endpoints](docs/private-api.md) |
+| [Connect a sender](docs/protocols.md) | [Secure your deployment](docs/security.md) | [Message model and priorities](docs/message-model.md) |
+| [Use the admin web app](docs/admin-webapp.md) | [Troubleshoot](docs/troubleshooting.md) | [Android build and current status](docs/android.md) |
 
-Sender tests that run Uptime Kuma, Grafana, Home Assistant and curl from Docker: `scripts/e2e-senders.sh` (needs Docker; not part of `make check`).
+Start with the [documentation index](docs/README.md) for the full guide, including [configuration](docs/server-core.md#configuration) and [contributor checks](docs/development.md).
+
+## In italiano
+
+Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, usa [Compose con HTTPS](docs/install.md#compose-with-caddy). L'app Android è ancora una base di sviluppo e non riceve notifiche.

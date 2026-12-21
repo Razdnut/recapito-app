@@ -1,6 +1,6 @@
 # Private API Specification
 
-This document specifies Recapito's private API used by the Android app and the admin web application. It is separate from the inbound notification receivers (ntfy, Gotify, Discord-format webhook, Slack-format webhook).
+This document describes the private API behind the admin web app and the available device endpoints. The [Android app](android.md) does not use the device endpoints yet. For the inbound notification formats, see [connect a sender](protocols.md).
 
 ## 1. Hostnames, routing, and security boundaries
 
@@ -10,7 +10,7 @@ This document specifies Recapito's private API used by the Android app and the a
   - `gotify.example.com` -> Gotify receiver routes
   - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`)
 - **Single-host mode**: Supported when paths are reserved (`api`, `hooks`, `healthz`, `assets` and `message` cannot be used as ntfy topics; the server refuses them when the integration is created).
-- **Transport**: HTTPS with a valid certificate behind a reverse proxy configured for long-lived connections and WebSocket/SSE upgrades. Secret path segments (`/hooks/...`) must be masked in both server and reverse proxy logs.
+- **Transport**: HTTPS with a valid certificate behind a reverse proxy configured for long-lived SSE connections. Secret path segments (`/hooks/...`) must be masked in both server and reverse proxy logs.
 - **No bodies in logs**: Request and message bodies are never written to logs.
 
 ## 2. Authentication and credential isolation
@@ -55,17 +55,17 @@ Error messages must never echo secret tokens, webhook path secrets, or raw messa
   - `200 OK`: `{"status":"ok"}` when the server process and SQLite store are ready.
   - `503 Service Unavailable`: `{"status":"degraded"}` when storage is unavailable.
 
-## 4a. Source ingest (interim)
+## 4a. Shared source ingest
 
 - `POST /api/v1/ingest`
-  - Auth: `Authorization: Bearer rcp_src_...` (a source credential; it can do nothing else).
+  - Auth: `Authorization: Bearer rcp_src_...` (scoped to the integration that owns the credential).
   - Request: `{"title": "...", "text": "...", "priority": 3}`; `priority` is optional (`1`-`5` or `min`..`max`).
   - Response `201 Created`: `{"id": "msg_...", "cursor": 43, "received_at": "..."}`, sent only after the message is stored.
   - `403` when the integration is disabled, `413` over the body limit, `429` over the rate limit.
 
-Protocol receivers added later use the same storage path. See [server-core.md](server-core.md).
+The protocol receivers use the same storage path. See [server core](server-core.md).
 
-## 5. Device API (Android client)
+## 5. Device API
 
 ### 5.1 Complete device pairing
 
@@ -74,7 +74,7 @@ Protocol receivers added later use the same storage path. See [server-core.md](s
   - Request:
     ```json
     {
-      "pairing_token": "pair_...",
+      "pairing_token": "rcp_pair_...",
       "device_name": "Pixel 9",
       "platform": "android"
     }
@@ -92,7 +92,7 @@ Protocol receivers added later use the same storage path. See [server-core.md](s
       "latest_cursor": 42
     }
     ```
-  - `device_token` is returned once and stored on the device encrypted with an Android Keystore key.
+  - `device_token` is returned once. The caller must store it securely; storage is not implemented in the starter Android app.
 
 ### 5.2 Device identity and status
 
@@ -153,12 +153,11 @@ Protocol receivers added later use the same storage path. See [server-core.md](s
 
 ### 5.4 Real-time event stream
 
-Recapito provides a persistent event stream for always-on Android connections and live admin views:
+Recapito provides a persistent event stream for authenticated API clients:
 
 - `GET /api/v1/events/stream`
   - Auth: Device bearer token OR Admin session cookie.
-  - Transport:
-    - Primary: Server-Sent Events (`Accept: text/event-stream`) over HTTP/1.1 or HTTP/2, and WebSocket upgrade (`GET /api/v1/events/ws`) carrying the exact same JSON frame schema so clients and proxies have a clean fallback. **Current status:** only SSE is implemented (piece 2); the WebSocket endpoint is a future contract and answers `404` today.
+  - Transport: Server-Sent Events (`Accept: text/event-stream`). A WebSocket fallback at `GET /api/v1/events/ws` is planned, not implemented.
   - Query / header resume:
     - `after_cursor` query parameter or standard `Last-Event-ID` header (containing the last processed `cursor`).
     - When `after_cursor` is supplied, the server replays retained messages with `cursor > after_cursor` in ascending order before switching to live delivery.
@@ -172,7 +171,7 @@ Recapito provides a persistent event stream for always-on Android connections an
 
 ## 6. Admin Webapp API
 
-All admin endpoints require a valid admin session cookie; mutating endpoints also require `X-CSRF-Token`.
+Except for login, admin endpoints require a valid admin session cookie. Authenticated mutations also require `X-CSRF-Token`.
 
 ### 6.1 Session and authentication
 
@@ -182,15 +181,13 @@ All admin endpoints require a valid admin session cookie; mutating endpoints als
 
 ### 6.2 Integrations
 
-> **Current status (piece 2):** integration responses carry the integration record, the plaintext `credential` (create and rotate only), `ingest_url` (the interim `POST /api/v1/ingest`) and one `curl` `example`. For `discord` and `slack` integrations the response also carries `webhook_url` (the secret-path address, see [webhook-receivers.md](webhook-receivers.md)) and the example posts to it. Protocol-specific endpoint URLs, per-protocol examples, supported-field metadata, recent delivery details and normalization of test messages through a protocol pipeline are a future contract that arrives with the receivers (pieces 3 and 4) and the webapp (piece 5); where this section lists them, they are not available yet. `POST .../test` today stores a plain test message directly.
-
-- `GET /api/v1/admin/integrations` — lists integrations with protocol, logical address/topic, status, last received timestamp, and supported-fields summary (never returns plaintext secrets).
-- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, optional `topic` for ntfy). Returns integration metadata, exact endpoint URL, and plaintext `credential` **once**, plus protocol example and supported fields metadata.
-- `GET /api/v1/admin/integrations/{id}` — integration details and recent delivery status.
-- `PATCH /api/v1/admin/integrations/{id}` — update label or enabled/disabled state.
-- `POST /api/v1/admin/integrations/{id}/rotate` — invalidates previous source credential immediately and returns the new plaintext credential **once**.
+- `GET /api/v1/admin/integrations` — lists integration records, including protocol, topic when applicable, enabled state, and last received timestamp. It never returns plaintext secrets.
+- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord` or `slack` it also returns `webhook_url`, and the example uses that address.
+- `GET /api/v1/admin/integrations/{id}` — reads one integration record without its credential.
+- `PATCH /api/v1/admin/integrations/{id}` — updates the name or enabled state.
+- `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These two responses are the only ones that disclose the credential.
 - `DELETE /api/v1/admin/integrations/{id}` — revokes and removes the integration.
-- `POST /api/v1/admin/integrations/{id}/test` — generates and persists a synthetic test notification tagged as a test message through the integration's normalization pipeline.
+- `POST /api/v1/admin/integrations/{id}/test` — stores a test notification directly and returns its `id` and `cursor`. This does not exercise the receiver adapter. Refer to [the sender examples](protocols.md) to test that path.
 
 ### 6.3 Devices
 
@@ -207,7 +204,7 @@ All admin endpoints require a valid admin session cookie; mutating endpoints als
 
 ## 7. Limits and abuse protection
 
-Enforced in Piece 2 (Server core):
+The [server core](server-core.md#configuration) enforces:
 
 - Request body size limit per endpoint (for example, 64 KiB default for text notifications, configurable).
 - Per-credential and per-IP rate limits returning `429 Too Many Requests` with `Retry-After`.

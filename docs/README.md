@@ -1,0 +1,27 @@
+# Recapito documentation
+
+Recapito receives notifications from tools that can send to your URL, normalizes them, and keeps a short history on your server. These guides describe the repository version; check the version of your image or binary if behavior differs.
+
+## Set up and connect
+
+1. [Install Recapito](install.md): try the Alpine container, deploy Compose with Caddy, or install a binary under systemd.
+2. [Use the admin web app](admin-webapp.md): sign in, create an integration, verify a delivery, and manage its credential.
+3. [Connect a sender](protocols.md): send a first notification via [ntfy](protocols.md#ntfy), [Gotify](protocols.md#gotify), [Discord format](protocols.md#discord-format), [Slack format](protocols.md#slack-format), or the [shared Recapito endpoint](protocols.md#shared-recapito-endpoint).
+
+## Operate your server
+
+- [Configuration and server core](server-core.md): environment variables, database settings, rate limits, credentials, and logs.
+- [Security](security.md): HTTPS, keeping credentials out of logs, revocation, and backup handling.
+- [Backup, restore, update, and rollback](backup.md): consistent database snapshots for Docker and systemd.
+- [Troubleshooting](troubleshooting.md): diagnose startup, HTTP errors, missing messages, and device problems.
+- [Android](android.md): build the starter app and check which mobile features are not wired up.
+
+## Protocol and contributor reference
+
+- [Compatibility by version and evidence](compatibility-matrix.md)
+- [ntfy and Gotify field and error reference](receivers-ntfy-gotify.md)
+- [Discord and Slack payload and response reference](webhook-receivers.md)
+- [Private API](private-api.md), [message model](message-model.md), and [edge cases](edge-cases.md)
+- [Development and checks](development.md), [brand assets](brand/README.md), and [recorded fixtures](../server/testdata/fixtures/README.md)
+
+[Back to Recapito](../README.md)

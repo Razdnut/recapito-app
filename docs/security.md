@@ -1,0 +1,25 @@
+# Security and deployment boundaries
+
+## Protect the connection
+
+- Use HTTPS for normal deployments. Keep `RECAPITO_SECURE_COOKIES=true` and set `RECAPITO_PUBLIC_URL` to the external HTTPS base URL. Disable secure cookies only for loopback HTTP testing.
+- If you run behind a proxy, allow only that proxy to reach Recapito's internal port before enabling `RECAPITO_TRUST_FORWARDED_FOR`. Ensure the proxy sets the last entry in `X-Forwarded-For` to the client address Recapito should use. If no trusted proxy sets it, leave the option off.
+- The supplied Caddyfiles remove the request URI and the `Authorization`, `Cookie`, and `X-Gotify-Key` fields from logs. Apply equivalent filtering to any custom proxy, load balancer, or tracing tool. A webhook path or query token is a credential, not ordinary request metadata.
+- Keep SQLite on persistent local storage with restricted permissions. The supplied container runs without root privileges, and the supplied systemd service uses a dedicated account. Do not turn either into a root service to work around file permissions.
+
+## Handle credentials by purpose
+
+| Credential | Protects | How to invalidate it |
+| --- | --- | --- |
+| Admin password and session | Admin web app and API; mutations also require the session's CSRF token | Sign out of one session, or run `set-admin-password` for the same username to reset the password and end all sessions. |
+| Integration credential or URL | Publishing for one integration. An ntfy credential also reads its own topic. | Rotate the credential in the integration screen and update every sender. Disable an integration to pause it. |
+| Pairing code | Creating one device within ten minutes | Keep it private and let unused codes expire. Revoke any device created with a code that was exposed. |
+| Device token | Reading retained messages and events through the private API | Revoke the device on the **Phones** page. Active streams close and future requests need a new token. |
+
+Source and device credentials are returned only when issued, not in list APIs. A webhook rotation changes the URL as well as the credential. Treat the full webhook address, any copy of a pairing QR code, and test requests with live credentials as secrets.
+
+The admin cookie is `HttpOnly` and `SameSite=Lax`. The server stores hashes of credentials and of the admin password; it does not encrypt message history. Received message text is displayed as text in the admin UI and is not executed. You still control which tools may send messages and what sensitive content they include.
+
+## Treat backups as sensitive
+
+Snapshots contain message content, settings, and credential hashes. Restrict local file access, encrypt off-host copies using your backup tooling, and test restoration in isolation. After restoring old state, review integrations, sessions, and devices: credentials valid at snapshot time may become valid again. See [backup and recovery](backup.md).

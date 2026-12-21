@@ -19,7 +19,7 @@ RECAPITO_DB=./recapito.db RECAPITO_ADDR=127.0.0.1:8080 RECAPITO_SECURE_COOKIES=f
 
 ## Commands
 
-`recapito serve` (default), `set-admin-password USERNAME`, `backup FILE`, `restore FILE`, `healthcheck` and `version`. `backup` and `restore` accept `-` for standard output and input; see [install.md](install.md).
+`recapito serve` (default), `set-admin-password USERNAME`, `backup FILE`, `restore FILE`, `healthcheck` and `version`. `backup` and `restore` accept `-` for standard output and input; see [backup and recovery](backup.md).
 
 ## Configuration
 
@@ -33,15 +33,20 @@ All values come from environment variables; a bad value stops startup with a mes
 | `RECAPITO_SECURE_COOKIES` | `true` | `Secure` attribute on the admin cookie. |
 | `RECAPITO_TRUST_FORWARDED_FOR` | `false` | Take the client address (rate limits) from the last `X-Forwarded-For` entry. Turn on only behind a reverse proxy that sets it. |
 | `RECAPITO_MAX_BODY_BYTES` | `65536` | Largest source request body; larger gets `413`. |
-| `RECAPITO_SOURCE_RATE_PER_MIN` / `_BURST` | `120` / `30` | Publish rate per integration. |
-| `RECAPITO_IP_RATE_PER_MIN` / `_BURST` | `600` / `120` | Request rate per client address (`/healthz` exempt). |
+| `RECAPITO_SOURCE_RATE_PER_MIN` / `RECAPITO_SOURCE_BURST` | `120` / `30` | Requests per minute and burst for source publishing per integration. |
+| `RECAPITO_READER_RATE_PER_MIN` / `RECAPITO_READER_BURST` | `300` / `60` | Request budget per authenticated admin or device credential. |
+| `RECAPITO_LOGIN_RATE_PER_MIN` / `RECAPITO_LOGIN_BURST` | `20` / `10` | Login attempts per client address, counted before password verification. |
+| `RECAPITO_MAX_VERIFICATIONS` | `4` | Concurrent password verifications. |
+| `RECAPITO_IP_RATE_PER_MIN` / `RECAPITO_IP_BURST` | `600` / `120` | Request budget per client address (`/healthz` exempt). |
 | `RECAPITO_MAX_CONNECTIONS` | `1000` | Open TCP connections. |
-| `RECAPITO_MAX_STREAMS` / `_PER_CLIENT` | `200` / `3` | Concurrent event streams overall and per device or admin. |
+| `RECAPITO_MAX_STREAMS` / `RECAPITO_MAX_STREAMS_PER_CLIENT` | `200` / `3` | Concurrent event streams overall and per client. |
 | `RECAPITO_HEARTBEAT_SECONDS` | `25` | Event-stream heartbeat. |
 
-Rate budgets are independent and answer `429` with `Retry-After` once exceeded: source publish per integration (`RECAPITO_SOURCE_RATE_PER_MIN`), authenticated device and admin requests per credential (`RECAPITO_READER_RATE_PER_MIN`, default 300 with burst 60), logins per address counted before the password is checked (`RECAPITO_LOGIN_RATE_PER_MIN`, default 20 with burst 10), failed credential checks per address (burst 10, 20 per minute), and all requests per address. At most `RECAPITO_MAX_VERIFICATIONS` (default 4) password checks run at once. HTTP timeouts: 10 s for headers, 30 s read and write, 120 s idle; event streams set their own write deadline per frame.
+Rate budgets are independent and answer `429` with `Retry-After` once exceeded. Failed credential checks also have a separate, fixed limit per client address (20 per minute, burst 10). HTTP timeouts are 10 seconds for headers, 30 seconds for reads and writes, and 120 seconds idle. The event stream sets its own write deadline per frame.
 
-Retention (default 12 hours) and the storage limit (default 256 MiB) are stored in the database and changed through `PATCH /api/v1/admin/settings`, which applies the new policy and prunes in one transaction. A background task prunes at startup and every minute; the storage limit is also applied on every insert and never evicts the message just stored. The limit counts the size of the retained message records (JSON), not the SQLite file on disk, which also holds indexes and free pages; size `max_storage_bytes` below the space you can spare.
+### Retention and storage
+
+Use `GET /api/v1/admin/settings` to read the policy and `PATCH /api/v1/admin/settings` to change it, authenticated as an admin with a CSRF token for the mutation. The JSON fields are `retention_hours` (default `12`, allowed `1`–`8760`) and `max_storage_bytes` (default `268435456`, minimum `1048576`). These settings live in SQLite, not in the environment. The patch can update either or both fields and applies the policy and prunes in one transaction. Pruning also runs at startup and every minute; the storage limit is applied on every insert without evicting the message just stored. The limit counts retained JSON records, not the entire SQLite file and its indexes, free pages, or sidecars. Leave spare disk space.
 
 If SQLite cannot take a write (disk full, read-only, locked past the timeout), source and admin writes answer `503` with `Retry-After` and nothing is stored, so senders retry.
 
@@ -49,7 +54,7 @@ If SQLite cannot take a write (disk full, read-only, locked past the timeout), s
 
 | Class | Format | Stored as | May |
 |---|---|---|---|
-| Source | `rcp_src_…` (256-bit random) | SHA-256 hash, plus a 4-character hint | Publish to its own integration only. |
+| Source | `rcp_src_…` (256-bit random) | SHA-256 hash, plus a 4-character hint | Publish to its own integration; an ntfy credential also reads its own topic. |
 | Pairing | `rcp_pair_…`, 10 minutes, single use | SHA-256 hash | Create one device. |
 | Device | `rcp_dev_…` | SHA-256 hash | Read messages and the event stream; revoke itself. |
 | Admin session | `rcp_sess_…` cookie, 24 hours | SHA-256 hash | Everything under `/api/v1/admin`; mutations also need `X-CSRF-Token`. |
@@ -65,6 +70,6 @@ The source credential appears in the response that creates or rotates an integra
 
 Each request logs one line: route pattern (not the URL), status and duration. Bodies, headers, cookies, query strings and path segments are never logged, so secret webhook paths cannot leak. Errors log the operation name and the storage error text.
 
-## Not in this piece
+## Transport limits
 
-WebSocket fallback for the event stream (SSE is implemented) and TLS (use a reverse proxy). Container packaging, backup and restore are in [install.md](install.md).
+The private event stream uses SSE; no WebSocket fallback is implemented. Recapito serves HTTP and relies on a reverse proxy for HTTPS. See [install](install.md) and [security](security.md) for a deployment with Caddy.
