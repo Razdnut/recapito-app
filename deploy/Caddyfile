@@ -1,0 +1,41 @@
+# Logging: webhook addresses carry their secret in the path (/hooks/...), and
+# ntfy and Gotify clients may send tokens in the query string, so no log line
+# may include the request URI or credentials headers. The global block covers
+# Caddy's own error log, which also records the request.
+{
+	log {
+		format filter {
+			wrap console
+			request>uri delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Gotify-Key delete
+		}
+	}
+}
+
+{$RECAPITO_DOMAIN} {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Gotify-Key delete
+		}
+	}
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Compression would buffer the event stream.
+	@compressible not path /api/v1/events/*
+	encode @compressible zstd gzip
+
+	reverse_proxy recapito:8080 {
+		# Send each event to the phone as it arrives. WebSocket upgrades pass
+		# through on their own. Caddy sets no upstream response timeout, so
+		# connections last as long as the phone and the server keep them.
+		flush_interval -1
+	}
+}

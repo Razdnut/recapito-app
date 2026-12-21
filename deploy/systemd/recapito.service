@@ -1,0 +1,38 @@
+[Unit]
+Description=Recapito notification server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/recapito serve
+EnvironmentFile=/etc/recapito/recapito.env
+Environment=RECAPITO_DB=/var/lib/recapito/recapito.db
+User=recapito
+Group=recapito
+StateDirectory=recapito
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=2
+# Let open streams and in-flight receives finish before the kill.
+TimeoutStopSec=20
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

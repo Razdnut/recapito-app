@@ -1,0 +1,31 @@
+# Same logging rules as deploy/Caddyfile: no request URI, no credential headers.
+{
+	log {
+		format filter {
+			wrap console
+			request>uri delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Gotify-Key delete
+		}
+	}
+}
+
+push.example.com {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri delete
+			request>headers>Authorization delete
+			request>headers>Cookie delete
+			request>headers>X-Gotify-Key delete
+		}
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	@compressible not path /api/v1/events/*
+	encode @compressible zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}

@@ -1,4 +1,4 @@
-.PHONY: build check check-server check-web check-android
+.PHONY: image smoke-image build check check-server check-web check-android
 
 check: check-server check-web check-android
 
@@ -17,3 +17,12 @@ build:
 	find server/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -r web/dist/. server/internal/webui/dist/
 	cd server && go build -o bin/recapito ./cmd/recapito
+
+# Needs Docker with buildx. Builds the container image for this machine's architecture.
+image:
+	docker buildx build --load --build-arg VERSION=dev -t recapito:dev .
+
+smoke-image:
+	docker buildx build --load --build-arg VERSION=old -t recapito:old .
+	docker buildx build --load --build-arg VERSION=new -t recapito:new .
+	scripts/smoke-image.sh recapito:old recapito:new

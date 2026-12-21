@@ -1,0 +1,15 @@
+.git
+.github
+android
+docs
+deploy
+scripts
+**/node_modules
+web/dist
+server/bin
+server/internal/webui/dist/*
+!server/internal/webui/dist/.gitkeep
+**/*.db
+**/*.db-wal
+**/*.db-shm
+.env

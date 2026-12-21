@@ -27,6 +27,7 @@ Or run each component individually:
 
 ## Documentation
 
+- [Install, update, back up and restore (container, Compose with Caddy, systemd)](docs/install.md)
 - [Server core: running, configuration, credentials](docs/server-core.md)
 - [Admin web application: build, screens, security](docs/admin-webapp.md)
 - [Discord- and Slack-format receivers](docs/webhook-receivers.md)

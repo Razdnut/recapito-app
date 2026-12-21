@@ -1,0 +1,18 @@
+[Unit]
+Description=Recapito database backup
+
+[Service]
+Type=oneshot
+User=recapito
+Group=recapito
+StateDirectory=recapito
+StateDirectoryMode=0700
+EnvironmentFile=/etc/recapito/recapito.env
+Environment=RECAPITO_DB=/var/lib/recapito/recapito.db
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# Snapshots stay in the state directory with the database (mode 0600); copy them off the machine.
+ExecStart=/bin/sh -c 'mkdir -p /var/lib/recapito/backups && /usr/local/bin/recapito backup "/var/lib/recapito/backups/recapito-$(date -u +%%Y%%m%%dT%%H%%M%%SZ).db" && find /var/lib/recapito/backups -name "recapito-*.db" -mtime +14 -delete'

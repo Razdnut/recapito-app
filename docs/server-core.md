@@ -17,6 +17,10 @@ RECAPITO_DB=./recapito.db RECAPITO_ADDR=127.0.0.1:8080 RECAPITO_SECURE_COOKIES=f
 
 `RECAPITO_SECURE_COOKIES` defaults to `true`; set it to `false` only for plain-HTTP local use. Browsers accept `Secure` cookies on `localhost`, so it can stay `true` there.
 
+## Commands
+
+`recapito serve` (default), `set-admin-password USERNAME`, `backup FILE`, `restore FILE`, `healthcheck` and `version`. `backup` and `restore` accept `-` for standard output and input; see [install.md](install.md).
+
 ## Configuration
 
 All values come from environment variables; a bad value stops startup with a message naming the variable.
@@ -63,4 +67,4 @@ Each request logs one line: route pattern (not the URL), status and duration. Bo
 
 ## Not in this piece
 
-WebSocket fallback for the event stream (SSE is implemented), TLS (use a reverse proxy) and container packaging.
+WebSocket fallback for the event stream (SSE is implemented) and TLS (use a reverse proxy). Container packaging, backup and restore are in [install.md](install.md).
