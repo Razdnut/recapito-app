@@ -1,0 +1,27 @@
+# Recapito as a Pangolin public resource. See docs/reverse-proxy.md.
+# Replace push.example.com with the host name senders will use (under one of
+# your Pangolin domains) and my-site with your site's identifier, then paste it
+# into the Pangolin dashboard under Settings > Blueprints > Create.
+public-resources:
+  recapito:
+    name: Recapito
+    mode: http
+    full-domain: push.example.com
+    # Senders, phones and ntfy subscribers cannot complete a Pangolin sign-in,
+    # so Pangolin's own authentication stays off. Recapito checks a credential
+    # on every request and limits failed attempts per client address.
+    auth:
+      sso-enabled: false
+    response-headers:
+      - name: Strict-Transport-Security
+        value: max-age=31536000
+    targets:
+      - site: my-site
+        # The address Pangolin's Traefik, or the site's Newt, reaches Recapito at.
+        hostname: recapito
+        port: 8080
+        method: http
+        healthcheck:
+          hostname: recapito
+          port: 8080
+          path: /healthz

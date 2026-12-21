@@ -3,8 +3,8 @@
 ## Protect the connection
 
 - Use HTTPS for normal deployments. Keep `RECAPITO_SECURE_COOKIES=true` and set `RECAPITO_PUBLIC_URL` to the external HTTPS base URL. Disable secure cookies only for loopback HTTP testing.
-- If you run behind a proxy, allow only that proxy to reach Recapito's internal port before enabling `RECAPITO_TRUST_FORWARDED_FOR`. Ensure the proxy sets the last entry in `X-Forwarded-For` to the client address Recapito should use. If no trusted proxy sets it, leave the option off.
-- The supplied Caddyfiles remove the request URI and the `Authorization`, `Cookie`, and `X-Gotify-Key` fields from logs. Apply equivalent filtering to any custom proxy, load balancer, or tracing tool. A webhook path or query token is a credential, not ordinary request metadata.
+- Behind a proxy, list only the proxy's addresses in `RECAPITO_TRUSTED_PROXIES`, and let only the proxy reach Recapito's internal port. Recapito then believes `X-Forwarded-For` and `X-Forwarded-Proto` from those addresses alone. `private` trusts every private address, so use it only where the proxy replaces the client's `X-Forwarded-For`, as the supplied files do. See [reverse proxy](reverse-proxy.md#let-recapito-see-each-clients-address).
+- The supplied Caddy, nginx and Traefik configurations remove or mask the webhook path, the query string and the `Authorization`, `Cookie`, and `X-Gotify-Key` fields in their logs. Pangolin's HTTP request log stores full request addresses, so turn it off for Recapito's organization. Apply equivalent filtering to any other proxy, load balancer, or tracing tool. A webhook path or query token is a credential, not ordinary request metadata.
 - Keep SQLite on persistent local storage with restricted permissions. The supplied container runs without root privileges, and the supplied systemd service uses a dedicated account. Do not turn either into a root service to work around file permissions.
 
 ## Handle credentials by purpose

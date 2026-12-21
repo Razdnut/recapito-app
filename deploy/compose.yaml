@@ -8,9 +8,10 @@ services:
     restart: unless-stopped
     environment:
       RECAPITO_PUBLIC_URL: ${RECAPITO_PUBLIC_URL:-https://${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}}
-      # Caddy is the only client of this container and sets X-Forwarded-For,
-      # so rate limits see the real sender, not Caddy.
-      RECAPITO_TRUST_FORWARDED_FOR: "true"
+      # Caddy reaches Recapito over this Compose network, from a private
+      # address, and sets X-Forwarded-For, so rate limits see the real sender,
+      # not Caddy. See docs/reverse-proxy.md.
+      RECAPITO_TRUSTED_PROXIES: private
       RECAPITO_SECURE_COOKIES: "true"
     volumes:
       # A volume name, or a host folder owned by UID and GID 10001.

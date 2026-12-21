@@ -1,4 +1,4 @@
-.PHONY: image smoke-image smoke-compose build check check-server check-web check-android check-release
+.PHONY: image smoke-image smoke-compose smoke-proxy build check check-server check-web check-android check-release
 
 check: check-server check-web check-android check-release
 
@@ -34,3 +34,8 @@ smoke-image:
 # deploy/generate-compose.sh for a local port and data folder, then starts it.
 smoke-compose: image
 	scripts/smoke-compose.sh recapito:dev
+
+# Needs Docker with buildx and Compose v2.24 or later, and openssl. Runs the
+# image behind each supplied reverse proxy configuration.
+smoke-proxy: image
+	scripts/proxy-smoke.sh recapito:dev

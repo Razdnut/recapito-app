@@ -129,7 +129,7 @@ func (s *Server) baseURL(r *http.Request) string {
 		return strings.TrimRight(s.cfg.PublicURL, "/")
 	}
 	scheme := "http"
-	if r.TLS != nil || (s.cfg.TrustForwardedFor && r.Header.Get("X-Forwarded-Proto") == "https") {
+	if r.TLS != nil || s.forwardedHTTPS(r) {
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host

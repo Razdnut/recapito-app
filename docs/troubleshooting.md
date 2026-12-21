@@ -26,7 +26,7 @@ To reset a lost password on Compose, use the same Bash `read -s` and pipe as in 
 | `401` or `403` | Confirm the integration is enabled, the credential was not rotated, and the token or webhook belongs to this format and topic. Error details differ by receiver. |
 | `404` or `405` | Confirm the configured path and HTTP method. A browser GET is not a valid webhook test. |
 | `413` | Send a smaller payload. Source requests are limited to 64 KiB by default; a proxy may impose a lower limit. |
-| `429` | Honor `Retry-After`, then retry with backoff. Check sender frequency, concurrent streams, and whether a shared proxy address is consuming one budget. |
+| `429` | Honor `Retry-After`, then retry with backoff. Check sender frequency and concurrent streams. If every client is limited at once behind a proxy, Recapito sees only the proxy's address: set [`RECAPITO_TRUSTED_PROXIES`](reverse-proxy.md#let-recapito-see-each-clients-address). |
 | `503` | Honor `Retry-After` where present. Check disk space, write permissions, and storage errors in the server logs before retrying. |
 | Success but no message in the UI | Confirm the integration and server you checked match the request. History refreshes every five seconds; retention, a storage cap, or a manual delete may remove older messages. |
 
@@ -36,4 +36,4 @@ A timeout is not proof that the write failed. If the server committed but the re
 
 - **The Android APK only shows Recapito.** That is the [current starter build](android.md); it does not open a stream or receive notifications.
 - **A device API client cannot pair.** Request a new code through **Phones** if the old one expired or was already used. Check the URL the code carries and whether the client can reach it.
-- **An event stream opens but stalls behind a proxy.** Confirm the client uses [SSE](private-api.md#54-real-time-event-stream) on `/api/v1/events/stream`, not the planned WebSocket endpoint. Disable proxy buffering and make sure idle timeouts permit heartbeats. Reconnect with the last cursor; if the API reports a gap, some history expired or was evicted.
+- **An event stream opens but stalls behind a proxy.** Confirm the client uses [SSE](private-api.md#54-real-time-event-stream) on `/api/v1/events/stream`, not the planned WebSocket endpoint. Disable proxy buffering and compression for the stream, and make sure idle timeouts permit heartbeats, as the [reverse proxy files](reverse-proxy.md#pass-streams-through-as-they-come) do. Reconnect with the last cursor; if the API reports a gap, some history expired or was evicted.

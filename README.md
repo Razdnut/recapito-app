@@ -68,9 +68,10 @@ The **Integrations** screen shows the last delivery time for each sender and let
 | [Install with Docker or systemd](docs/install.md) | [Back up, update, and restore](docs/backup.md) | [Private API and device endpoints](docs/private-api.md) |
 | [Connect a sender](docs/protocols.md) | [Secure your deployment](docs/security.md) | [Message model and priorities](docs/message-model.md) |
 | [Use the admin web app](docs/admin-webapp.md) | [Troubleshoot](docs/troubleshooting.md) | [Android build and current status](docs/android.md) |
+| [Run behind nginx, Traefik, Caddy or Pangolin](docs/reverse-proxy.md) | | |
 
 Start with the [documentation index](docs/README.md) for the full guide, including [configuration](docs/server-core.md#configuration) and [contributor checks](docs/development.md).
 
 ## In italiano
 
-Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati. L'app Android è ancora una base di sviluppo e non riceve notifiche.
+Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati, oppure usa nginx, Traefik o Pangolin come [reverse proxy](docs/reverse-proxy.md). L'app Android è ancora una base di sviluppo e non riceve notifiche.

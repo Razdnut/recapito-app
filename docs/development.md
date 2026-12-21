@@ -5,8 +5,8 @@
 | `server/` | Go server, embedded web assets, SQLite store, receiver adapters, and replay tests. |
 | `web/` | React, TypeScript, and Vite admin application. |
 | `android/` | Kotlin and Jetpack Compose starter app. |
-| `deploy/` | Compose, Caddy, and systemd examples. |
-| `scripts/` | Sender recording and container smoke journeys. |
+| `deploy/` | Compose, Caddy, nginx, Traefik, Pangolin, and systemd examples. |
+| `scripts/` | Sender recording, container and reverse proxy smoke journeys. |
 
 ## Prerequisites
 
@@ -20,4 +20,4 @@ make build
 
 `make check` runs server vet, unit tests, and build; web typechecking, tests, and build; Android unit tests and debug APK assembly; and the release scripts' checks. `make check-server`, `make check-web`, `make check-android`, and `make check-release` run the individual checks. `make build` embeds the web UI in `server/bin/recapito`; building the Go server alone from a clean checkout omits the UI.
 
-For broader coverage, `make smoke-image` builds two images and runs the container journey through Caddy, including streaming, log masking, backup, update, rollback, and restore. `make smoke-compose` builds `recapito:dev`, writes a Compose folder with [`deploy/generate-compose.sh`](../deploy/generate-compose.sh) for a non-default HTTPS port and data folder, starts it on loopback, and checks HTTPS, the redirect, and that the database stays in that folder; it also needs `jq`. [`scripts/e2e-senders.sh`](../scripts/e2e-senders.sh) runs external sender containers and writes recordings; read the script's requirements and output locations before running it. None of these journeys is part of `make check`. To cut a version, see [releasing](releasing.md). See the [fixture index](../server/testdata/fixtures/README.md) and [compatibility matrix](compatibility-matrix.md) before making an interoperability claim.
+For broader coverage, `make smoke-image` builds two images and runs the container journey through Caddy, including streaming, log masking, backup, update, rollback, and restore. `make smoke-compose` builds `recapito:dev`, writes a Compose folder with [`deploy/generate-compose.sh`](../deploy/generate-compose.sh) for a non-default HTTPS port and data folder, starts it on loopback, and checks HTTPS, the redirect, and that the database stays in that folder; it also needs `jq`. `make smoke-proxy` builds `recapito:dev` and runs [`scripts/proxy-smoke.sh`](../scripts/proxy-smoke.sh), which checks it behind each [reverse proxy configuration](reverse-proxy.md#testing-these-files): nginx, Traefik, Caddy and Pangolin. It needs Docker Compose v2.24 or later and openssl, pulls the proxy images, and takes about two minutes per proxy. [`scripts/e2e-senders.sh`](../scripts/e2e-senders.sh) runs external sender containers and writes recordings; read the script's requirements and output locations before running it. None of these journeys is part of `make check`. To cut a version, see [releasing](releasing.md). See the [fixture index](../server/testdata/fixtures/README.md) and [compatibility matrix](compatibility-matrix.md) before making an interoperability claim.

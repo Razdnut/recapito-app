@@ -45,7 +45,7 @@ With a port other than 443, people and senders use `https://<domain>:<port>/`. C
 
 To change a value later, run the generator again with `--force` and the same `--out` and `--data`, then `docker compose up -d`. To configure the example in place instead, copy `deploy/.env.example` to `deploy/.env`, set `RECAPITO_DOMAIN` and any optional values it lists, and run the same commands from `deploy/`.
 
-Caddy terminates HTTPS, forwards the SSE stream without buffering, and removes secret-bearing fields from its logs. Recapito only exposes its internal port to the Compose network. Do not publish that port directly: the Compose config enables forwarded client addresses on the assumption that Caddy is the only proxy to Recapito. See [security](security.md) before substituting a proxy.
+Caddy terminates HTTPS, forwards the SSE stream without buffering, and removes secret-bearing fields from its logs. Recapito only exposes its internal port to the Compose network. Do not publish that port directly: the Compose config trusts forwarded client addresses from private addresses (`RECAPITO_TRUSTED_PROXIES: private`) on the assumption that Caddy is the only proxy to Recapito. To use nginx, Traefik or Pangolin instead, see [reverse proxy](reverse-proxy.md).
 
 `docker compose down` stops both services while keeping their data. Do not use `docker compose down -v` unless you intend to delete Caddy's state and, with the `deploy/` example's named volume, the database. A data folder from the generator is never removed by Compose.
 
@@ -63,7 +63,7 @@ sudo install -m 0644 deploy/systemd/recapito.service deploy/systemd/recapito-bac
 sudo install -d -o recapito -g recapito -m 0700 /var/lib/recapito
 ```
 
-Edit `/etc/recapito/recapito.env` and set `RECAPITO_PUBLIC_URL` to your HTTPS URL. Install `deploy/systemd/Caddyfile` at `/etc/caddy/Caddyfile`, replacing the example hostname with yours. Validate and reload Caddy as appropriate for your host.
+Edit `/etc/recapito/recapito.env` and set `RECAPITO_PUBLIC_URL` to your HTTPS URL. Install `deploy/systemd/Caddyfile` at `/etc/caddy/Caddyfile`, replacing the example hostname with yours, then validate and reload Caddy as appropriate for your host. For nginx instead of Caddy, follow [reverse proxy](reverse-proxy.md#nginx).
 
 ```bash
 read -rsp 'Admin password (12+ characters): ' PW; echo
@@ -81,5 +81,6 @@ Verify `/healthz` through HTTPS, then sign in and [verify a delivery](admin-weba
 ## Next steps
 
 - [Configure retention, addresses, and request limits](server-core.md#configuration)
+- [Run behind nginx, Traefik or Pangolin](reverse-proxy.md)
 - [Back up before changing versions](backup.md#update-and-roll-back)
 - [Connect your first sender](protocols.md)

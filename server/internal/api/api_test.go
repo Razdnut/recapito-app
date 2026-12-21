@@ -121,6 +121,7 @@ type req struct {
 	bearer       string
 	cookie       string
 	csrf         string
+	header       map[string]string
 	raw          io.Reader
 }
 
@@ -140,6 +141,9 @@ func (e *env) do(r req) resp {
 	}
 	if r.csrf != "" {
 		hr.Header.Set("X-CSRF-Token", r.csrf)
+	}
+	for k, v := range r.header {
+		hr.Header.Set(k, v)
 	}
 	res, err := http.DefaultClient.Do(hr)
 	if err != nil {

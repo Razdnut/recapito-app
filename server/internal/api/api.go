@@ -8,8 +8,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,11 +23,12 @@ import (
 
 // Config holds the API's tunable limits and behavior.
 type Config struct {
-	PublicURL           string // base URL shown to admins and phones; derived from the request when empty
-	SecureCookies       bool   // sets Secure on the session cookie; only turn off for plain-HTTP local use
-	TrustForwardedFor   bool   // read the client address from the last X-Forwarded-For entry (set when behind a reverse proxy)
-	MaxBodyBytes        int64  // largest accepted source request body
-	SourceRatePerMin    int    // per-integration publish rate
+	PublicURL           string         // base URL shown to admins and phones; derived from the request when empty
+	SecureCookies       bool           // sets Secure on the session cookie; only turn off for plain-HTTP local use
+	TrustedProxies      []netip.Prefix // TCP peers whose X-Forwarded-For and X-Forwarded-Proto are believed; see clientIP
+	TrustForwardedFor   bool           // older switch, used only without TrustedProxies: the last X-Forwarded-For entry, from any peer
+	MaxBodyBytes        int64          // largest accepted source request body
+	SourceRatePerMin    int            // per-integration publish rate
 	SourceBurst         int
 	IPRatePerMin        int // per-client-address rate across the whole API
 	IPBurst             int
@@ -223,22 +224,6 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(sw, r)
 	})
-}
-
-func (s *Server) clientIP(r *http.Request) string {
-	if s.cfg.TrustForwardedFor {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-				return ip
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

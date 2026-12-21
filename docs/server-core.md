@@ -31,7 +31,8 @@ All values come from environment variables; a bad value stops startup with a mes
 | `RECAPITO_DB` | `recapito.db` | SQLite file (WAL mode; keep it on a local disk). |
 | `RECAPITO_PUBLIC_URL` | derived from request | Base URL shown to admins and put in pairing codes. |
 | `RECAPITO_SECURE_COOKIES` | `true` | `Secure` attribute on the admin cookie. |
-| `RECAPITO_TRUST_FORWARDED_FOR` | `false` | Take the client address (rate limits) from the last `X-Forwarded-For` entry. Turn on only behind a reverse proxy that sets it. |
+| `RECAPITO_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: IP addresses, CIDR ranges or `private`, separated by commas or spaces. The client address for rate limits is the nearest untrusted `X-Forwarded-For` entry. See [reverse proxy](reverse-proxy.md#let-recapito-see-each-clients-address). |
+| `RECAPITO_TRUST_FORWARDED_FOR` | `false` | Older switch, ignored when `RECAPITO_TRUSTED_PROXIES` is set: take the client address from the last `X-Forwarded-For` entry of any connection. |
 | `RECAPITO_MAX_BODY_BYTES` | `65536` | Largest source request body; larger gets `413`. |
 | `RECAPITO_SOURCE_RATE_PER_MIN` / `RECAPITO_SOURCE_BURST` | `120` / `30` | Requests per minute and burst for source publishing per integration. |
 | `RECAPITO_READER_RATE_PER_MIN` / `RECAPITO_READER_BURST` | `300` / `60` | Request budget per authenticated admin or device credential. |
@@ -72,4 +73,4 @@ Each request logs one line: route pattern (not the URL), status and duration. Bo
 
 ## Transport limits
 
-The private event stream uses SSE; no WebSocket fallback is implemented. Recapito serves HTTP and relies on a reverse proxy for HTTPS. See [install](install.md) and [security](security.md) for a deployment with Caddy.
+The private event stream uses SSE; no WebSocket fallback is implemented. Recapito serves HTTP and relies on a reverse proxy for HTTPS. See [install](install.md) for a deployment with Caddy and [reverse proxy](reverse-proxy.md) for nginx, Traefik and Pangolin.
