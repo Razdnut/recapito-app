@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "User-Agent": "Grafana"
+    },
+    "body": "{\"username\":\"Grafana\",\"attachments\":[{\"title\":\"[FIRING:1] CPU high slack (e2e slack critical)\",\"title_link\":\"http://localhost:3000/alerting/grafana/cg7xrgbdrmx34a/view?orgId=1\",\"text\":\"**Firing**\\n\\nValue: A=93, B=1\\nLabels:\\n - alertname = CPU high slack\\n - grafana_folder = e2e\\n - notify = slack\\n - severity = critical\\nAnnotations:\\n - description = Host nas is over 90 percent\\n - summary = CPU is at 93 percent (slack)\\nSource: http://localhost:3000/alerting/grafana/cg7xrgbdrmx34a/view?orgId=1\\nSilence: http://localhost:3000/alerting/silence/new?alertmanager=grafana\\u0026matcher=__alert_rule_uid__%3Dcg7xrgbdrmx34a\\u0026matcher=notify%3Dslack\\u0026matcher=severity%3Dcritical\\u0026orgId=1\\n\",\"fallback\":\"[FIRING:1] CPU high slack (e2e slack critical)\",\"footer\":\"Grafana v12.3.1\",\"footer_icon\":\"https://grafana.com/static/assets/img/fav32.png\",\"color\":\"#D63232\",\"ts\":1797851380}]}"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "ok"
+  },
+  "meta": {
+    "image": "grafana/grafana:12.3.1",
+    "label": "grafana-slack",
+    "sender": "grafana"
+  }
+}

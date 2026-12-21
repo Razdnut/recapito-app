@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "HomeAssistant/2026.12.0 aiohttp/3.14.5 Python/3.14"
+    },
+    "body": "{\"text\": \"Washer finished\"}"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "ok"
+  },
+  "meta": {
+    "image": "ghcr.io/home-assistant/home-assistant:2026.12.0",
+    "label": "ha-slack",
+    "sender": "home-assistant"
+  }
+}

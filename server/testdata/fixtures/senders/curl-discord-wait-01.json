@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}?wait=true",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "curl/8.11.1"
+    },
+    "body": "{\"content\":\"with wait\"}"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    "body": "{\"author\":{\"bot\":true,\"id\":\"int_53762aaeaa88b4c4eb81c203\",\"username\":\"Recapito\"},\"content\":\"with wait\",\"embeds\":null,\"id\":\"msg_e10f9f5cd5cb07a74daaf82b\",\"timestamp\":\"2026-12-21T11:08:30.240862146Z\",\"tts\":false,\"type\":0,\"webhook_id\":\"int_53762aaeaa88b4c4eb81c203\"}\n"
+  },
+  "meta": {
+    "image": "curlimages/curl:8.11.1",
+    "label": "curl-discord-wait",
+    "sender": "curl"
+  }
+}

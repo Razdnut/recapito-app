@@ -165,12 +165,23 @@ func (s *Server) handleGetIntegration(w http.ResponseWriter, r *http.Request) {
 // credentialResponse is the only place a plaintext source credential leaves the server.
 func (s *Server) credentialResponse(r *http.Request, i store.Integration, cred string, status int, w http.ResponseWriter) {
 	ingest := s.baseURL(r) + "/api/v1/ingest"
-	writeJSON(w, status, map[string]any{
+	out := map[string]any{
 		"integration": i,
 		"credential":  cred,
 		"ingest_url":  ingest,
 		"example":     fmt.Sprintf("curl -H 'Authorization: Bearer %s' -H 'Content-Type: application/json' -d '{\"title\":\"Hello\",\"text\":\"It works\"}' %s", cred, ingest),
-	})
+	}
+	// A webhook integration is addressed by its secret path; the URL is as secret as the credential.
+	if i.Protocol == "discord" || i.Protocol == "slack" {
+		hook := s.baseURL(r) + "/hooks/" + i.Protocol + "/" + cred
+		out["webhook_url"] = hook
+		body := `{"content":"Hello from curl"}`
+		if i.Protocol == "slack" {
+			body = `{"text":"Hello from curl"}`
+		}
+		out["example"] = fmt.Sprintf("curl -H 'Content-Type: application/json' -d '%s' '%s'", body, hook)
+	}
+	writeJSON(w, status, out)
 }
 
 func (s *Server) handleCreateIntegration(w http.ResponseWriter, r *http.Request) {

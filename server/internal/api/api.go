@@ -126,6 +126,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 
 	mux.HandleFunc("POST /api/v1/ingest", s.handleIngest)
+	mux.HandleFunc("POST /hooks/discord/{secret}", s.handleDiscord)
+	mux.HandleFunc("POST /hooks/slack/{secret}", s.handleSlack)
 
 	// Receivers. Literal paths above and below win over the {topic} wildcard,
 	// which is why store.ValidNtfyTopic keeps those names out of topics.

@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "Content-Type": "multipart/form-data; boundary=------------------------8rwxxd2fS82maiW9ycFCFF",
+      "User-Agent": "curl/8.11.1"
+    },
+    "body": "--------------------------8rwxxd2fS82maiW9ycFCFF\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\r\n{\"content\":\"multipart\",\"embeds\":[{\"title\":\"From curl\",\"description\":\"payload_json\"}]}\r\n--------------------------8rwxxd2fS82maiW9ycFCFF--\r\n"
+  },
+  "response": {
+    "status": 204,
+    "headers": {},
+    "body": ""
+  },
+  "meta": {
+    "image": "curlimages/curl:8.11.1",
+    "label": "curl-discord-multipart",
+    "sender": "curl"
+  }
+}

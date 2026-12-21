@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "User-Agent": "Uptime-Kuma/2.5.13"
+    },
+    "body": ""
+  },
+  "response": {
+    "status": 405,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "Method Not Allowed\n"
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-discord",
+    "sender": "uptime-kuma"
+  }
+}

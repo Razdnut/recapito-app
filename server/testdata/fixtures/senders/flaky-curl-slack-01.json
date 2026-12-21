@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "curl/8.11.1"
+    },
+    "body": "{\"text\":\"slack after retries\"}"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "Retry-After": "1"
+    },
+    "body": "injected by hook-recorder"
+  },
+  "meta": {
+    "image": "curlimages/curl:8.11.1",
+    "injected_fault": true,
+    "label": "flaky-curl-slack",
+    "sender": "curl"
+  }
+}

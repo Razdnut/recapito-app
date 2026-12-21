@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Uptime-Kuma/2.5.13"
+    },
+    "body": "{\"username\":\"Uptime Kuma\",\"embeds\":[{\"title\":\"❌ Your service Closed port went down. ❌\",\"color\":16711680,\"timestamp\":\"2026-12-21 11:11:51.491\",\"fields\":[{\"name\":\"Service Name\",\"value\":\"Closed port\"},{\"name\":\"Service URL\",\"value\":\"http://127.0.0.1:9/\"},{\"name\":\"Went Offline\",\"value\":\"\u003ct:1797851511:F\u003e\"},{\"name\":\"Time (UTC)\",\"value\":\"2026-12-21 11:11:51\"},{\"name\":\"Error\",\"value\":\"connect ECONNREFUSED 127.0.0.1:9\"}]}]}"
+  },
+  "response": {
+    "status": 204,
+    "headers": {},
+    "body": ""
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-discord",
+    "sender": "uptime-kuma"
+  }
+}

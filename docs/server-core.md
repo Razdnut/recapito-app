@@ -1,6 +1,6 @@
 # Server core
 
-The Go server in `server/` stores messages in SQLite, authenticates three separate credential classes, and serves the private API in [private-api.md](private-api.md). The ntfy and Gotify receivers ([receivers-ntfy-gotify.md](receivers-ntfy-gotify.md)) plug into it; the Discord and Slack receivers come in a later piece, and the admin web UI is described in [admin-webapp.md](admin-webapp.md).
+The Go server in `server/` stores messages in SQLite, authenticates three separate credential classes, and serves the private API in [private-api.md](private-api.md). The ntfy and Gotify receivers ([receivers-ntfy-gotify.md](receivers-ntfy-gotify.md)) plug into it; the Discord- and Slack-format receivers are described in [webhook-receivers.md](webhook-receivers.md), and the admin web UI is described in [admin-webapp.md](admin-webapp.md).
 
 ## Running
 
@@ -63,4 +63,4 @@ Each request logs one line: route pattern (not the URL), status and duration. Bo
 
 ## Not in this piece
 
-WebSocket fallback for the event stream (SSE is implemented), the Discord and Slack receivers, TLS (use a reverse proxy) and container packaging.
+WebSocket fallback for the event stream (SSE is implemented), TLS (use a reverse proxy) and container packaging.

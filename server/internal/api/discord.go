@@ -1,0 +1,347 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"recapito/server/internal/model"
+)
+
+// Discord webhook limits, so a sender sees the same refusals it would from Discord.
+const (
+	discordMaxContent    = 2000
+	discordMaxEmbeds     = 10
+	discordMaxFields     = 25
+	discordMaxEmbedTitle = 256
+	discordMaxEmbedDesc  = 4096
+	discordMaxFieldName  = 256
+	discordMaxFieldValue = 1024
+	discordMaxUsername   = 80
+)
+
+// Discord's own error codes, reused so clients that read "code" behave as with Discord.
+const (
+	discordCodeEmptyMessage = 50006
+	discordCodeInvalidBody  = 50035
+	discordCodeBadToken     = 50027
+)
+
+var discordStyle = hookStyle{protocol: "discord", fail: discordFail}
+
+func discordFail(w http.ResponseWriter, status int, kind hookError, detail []string) {
+	body := map[string]any{}
+	switch kind {
+	case errBadSecret:
+		body["message"], body["code"] = "Invalid Webhook Token", discordCodeBadToken
+	case errDisabled:
+		body["message"], body["code"] = "This webhook is disabled.", 50013
+	case errTooLarge:
+		body["message"], body["code"] = "Request body is too large.", discordCodeInvalidBody
+	case errBadBody:
+		body["message"], body["code"] = "The request body could not be read.", 50109
+	case errBadType:
+		body["message"], body["code"] = "Content-Type must be application/json or multipart/form-data with payload_json.", 50109
+	case errEmpty:
+		body["message"], body["code"] = "Cannot send an empty message", discordCodeEmptyMessage
+	case errTooLong, errBadValue:
+		body["message"], body["code"] = "Invalid Form Body", discordCodeInvalidBody
+		body["errors"] = map[string]any{"detail": detail}
+		detail = nil
+	case errUnsupported:
+		body["message"], body["code"] = "Unsupported webhook features: "+strings.Join(detail, ", "), discordCodeInvalidBody
+		body["unsupported"] = detail
+		detail = nil
+	case errRateLimited:
+		body["message"], body["global"] = "You are being rate limited.", false
+		body["retry_after"] = 1
+		if ra := w.Header().Get("Retry-After"); ra != "" {
+			if n, err := strconv.Atoi(ra); err == nil {
+				body["retry_after"] = n
+			}
+		}
+	case errStorage:
+		body["message"], body["code"] = "Storage is temporarily unavailable. Try again later.", 0
+	default:
+		body["message"], body["code"] = "Internal error.", 0
+	}
+	if len(detail) > 0 {
+		body["detail"] = detail
+	}
+	writeJSON(w, status, body)
+}
+
+type discordPayload struct {
+	Content   string         `json:"content"`
+	Username  string         `json:"username"`
+	AvatarURL string         `json:"avatar_url"`
+	Embeds    []discordEmbed `json:"embeds"`
+
+	// Presence of these is detected, never rendered.
+	Components  json.RawMessage `json:"components"`
+	Poll        json.RawMessage `json:"poll"`
+	Attachments json.RawMessage `json:"attachments"`
+	ThreadName  string          `json:"thread_name"`
+	AppliedTags json.RawMessage `json:"applied_tags"`
+	StickerIDs  json.RawMessage `json:"sticker_ids"`
+	Files       json.RawMessage `json:"files"`
+}
+
+type discordEmbed struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	URL         string `json:"url"`
+	Color       *int   `json:"color"`
+	Fields      []struct {
+		Name   string `json:"name"`
+		Value  string `json:"value"`
+		Inline bool   `json:"inline"`
+	} `json:"fields"`
+	// Parts of an embed that Recapito shows no media for; noted, not stored.
+	Image     json.RawMessage `json:"image"`
+	Thumbnail json.RawMessage `json:"thumbnail"`
+	Video     json.RawMessage `json:"video"`
+	Footer    json.RawMessage `json:"footer"`
+	Author    json.RawMessage `json:"author"`
+}
+
+func present(raw json.RawMessage) bool {
+	s := strings.TrimSpace(string(raw))
+	return s != "" && s != "null" && s != "[]" && s != "false"
+}
+
+// handleDiscord receives a Discord-format webhook. The secret path segment is
+// the integration's source credential.
+func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
+	integ, tok, ok := s.hookIntegration(w, r, discordStyle)
+	if !ok {
+		return
+	}
+	var unsupported []string
+	if r.URL.Query().Get("thread_id") != "" {
+		unsupported = append(unsupported, "thread_id")
+	}
+	raw, ok := s.discordPayloadBytes(w, r, &unsupported)
+	if !ok {
+		return
+	}
+	var p discordPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		discordFail(w, http.StatusBadRequest, errBadBody, []string{"payload must be one JSON object"})
+		return
+	}
+	for name, v := range map[string]json.RawMessage{
+		"components": p.Components, "poll": p.Poll, "attachments": p.Attachments,
+		"applied_tags": p.AppliedTags, "sticker_ids": p.StickerIDs, "files": p.Files,
+	} {
+		if present(v) {
+			unsupported = append(unsupported, name)
+		}
+	}
+	if p.ThreadName != "" {
+		unsupported = append(unsupported, "thread_name")
+	}
+	if len(unsupported) > 0 {
+		sort.Strings(unsupported)
+		unsupported = dedupe(unsupported)
+		discordFail(w, http.StatusBadRequest, errUnsupported, unsupported)
+		return
+	}
+
+	msg, problems, empty := discordMessage(p)
+	if len(problems) > 0 {
+		discordFail(w, http.StatusBadRequest, errBadValue, problems)
+		return
+	}
+	if empty {
+		discordFail(w, http.StatusBadRequest, errEmpty, nil)
+		return
+	}
+	msg.Source = model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolDiscord, Name: integ.Name, Topic: integ.Topic}
+	saved, ok := s.hookPublish(w, r, msg, tok, discordStyle)
+	if !ok {
+		return
+	}
+	if wait, _ := strconv.ParseBool(r.URL.Query().Get("wait")); wait {
+		out := map[string]any{
+			"id": saved.ID, "type": 0, "content": p.Content, "webhook_id": integ.ID,
+			"timestamp": saved.ReceivedAt, "tts": false, "embeds": saved.Metadata.Embeds,
+			"author": map[string]any{"id": integ.ID, "username": discordUsername(p), "bot": true},
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func dedupe(sorted []string) []string {
+	out := sorted[:0]
+	for i, v := range sorted {
+		if i == 0 || v != sorted[i-1] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func discordUsername(p discordPayload) string {
+	if p.Username != "" {
+		return p.Username
+	}
+	return "Recapito"
+}
+
+// discordPayloadBytes returns the JSON payload from a JSON body or from the
+// payload_json part of a multipart body. File parts are not stored; they are
+// listed in unsupported so the sender is told rather than silently dropped.
+func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request, unsupported *[]string) ([]byte, bool) {
+	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		mt = ""
+	}
+	switch mt {
+	case "application/json":
+		return s.hookBody(w, r, discordStyle)
+	case "multipart/form-data":
+		body, ok := s.hookBody(w, r, discordStyle)
+		if !ok {
+			return nil, false
+		}
+		boundary := params["boundary"]
+		if boundary == "" {
+			discordFail(w, http.StatusBadRequest, errBadBody, []string{"multipart boundary is missing"})
+			return nil, false
+		}
+		mr := multipart.NewReader(bytes.NewReader(body), boundary)
+		var payload []byte
+		for {
+			part, err := mr.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				discordFail(w, http.StatusBadRequest, errBadBody, []string{"multipart body is not valid"})
+				return nil, false
+			}
+			name := part.FormName()
+			switch {
+			case part.FileName() != "" || strings.HasPrefix(name, "files"):
+				*unsupported = append(*unsupported, "files")
+			case name == "payload_json":
+				if payload, err = io.ReadAll(part); err != nil {
+					discordFail(w, http.StatusBadRequest, errBadBody, []string{"payload_json could not be read"})
+					return nil, false
+				}
+			}
+		}
+		if payload == nil {
+			if len(*unsupported) > 0 {
+				return []byte("{}"), true
+			}
+			discordFail(w, http.StatusBadRequest, errBadValue, []string{"payload_json part is required"})
+			return nil, false
+		}
+		return payload, true
+	}
+	discordFail(w, http.StatusUnsupportedMediaType, errBadType, nil)
+	return nil, false
+}
+
+// discordMessage turns a payload into a message. problems lists limit and
+// scheme violations; empty reports a payload with nothing to show.
+func discordMessage(p discordPayload) (msg model.Message, problems []string, empty bool) {
+	if hookRunes(p.Content) > discordMaxContent {
+		problems = append(problems, fmt.Sprintf("content: must be %d or fewer characters", discordMaxContent))
+	}
+	if hookRunes(p.Username) > discordMaxUsername {
+		problems = append(problems, fmt.Sprintf("username: must be %d or fewer characters", discordMaxUsername))
+	}
+	if len(p.Embeds) > discordMaxEmbeds {
+		problems = append(problems, fmt.Sprintf("embeds: at most %d embeds", discordMaxEmbeds))
+		return
+	}
+	var embeds []model.EmbedSummary
+	var notices []string
+	var firstTitle, firstURL string
+	var blocks []string
+	for i, e := range p.Embeds {
+		at := fmt.Sprintf("embeds[%d]", i)
+		if hookRunes(e.Title) > discordMaxEmbedTitle {
+			problems = append(problems, at+".title: too long")
+		}
+		if hookRunes(e.Description) > discordMaxEmbedDesc {
+			problems = append(problems, at+".description: too long")
+		}
+		if len(e.Fields) > discordMaxFields {
+			problems = append(problems, at+".fields: at most 25 fields")
+			continue
+		}
+		if e.URL != "" && !hookHTTPURL(e.URL) {
+			problems = append(problems, at+".url: must be an http or https URL")
+		}
+		sum := model.EmbedSummary{Title: e.Title, Description: e.Description, URL: e.URL, Color: e.Color}
+		var lines []string
+		if e.Description != "" {
+			lines = append(lines, e.Description)
+		}
+		for j, f := range e.Fields {
+			if hookRunes(f.Name) > discordMaxFieldName || hookRunes(f.Value) > discordMaxFieldValue {
+				problems = append(problems, fmt.Sprintf("%s.fields[%d]: name or value too long", at, j))
+			}
+			sum.Fields = append(sum.Fields, model.EmbedField{Name: f.Name, Value: f.Value, Inline: f.Inline})
+			lines = append(lines, strings.TrimSpace(f.Name+": "+f.Value))
+		}
+		for name, v := range map[string]json.RawMessage{"image": e.Image, "thumbnail": e.Thumbnail, "video": e.Video, "footer": e.Footer, "author": e.Author} {
+			if present(v) {
+				notices = append(notices, fmt.Sprintf("discord embed %s not shown: %s", name, at))
+			}
+		}
+		if strings.TrimSpace(e.Title) == "" && len(lines) == 0 {
+			continue // an embed with only a color shows nothing
+		}
+		embeds = append(embeds, sum)
+		if firstTitle == "" {
+			firstTitle = e.Title
+		}
+		if firstURL == "" {
+			firstURL = e.URL
+		}
+		blocks = append(blocks, strings.Join(lines, "\n"))
+	}
+	if len(problems) > 0 {
+		return
+	}
+	sort.Strings(notices)
+
+	text := p.Content
+	if strings.TrimSpace(text) == "" {
+		text = strings.TrimSpace(strings.Join(blocks, "\n\n"))
+	}
+	title := strings.TrimSpace(firstTitle)
+	if title == "" {
+		title = strings.TrimSpace(p.Username)
+	}
+	if strings.TrimSpace(text) == "" && strings.TrimSpace(firstTitle) == "" {
+		return model.Message{}, nil, true
+	}
+	msg = model.Message{
+		Title:    title,
+		Text:     text,
+		Priority: model.WebhookDefaultPriority(),
+		Metadata: model.Metadata{Embeds: embeds, ClickURL: firstURL, FallbackNotices: notices},
+	}
+	if hookHTTPURL(p.AvatarURL) {
+		msg.Metadata.IconURL = p.AvatarURL
+	}
+	if p.Username != "" {
+		msg.Metadata.Extras = map[string]string{"username": p.Username}
+	}
+	return msg, nil, false
+}

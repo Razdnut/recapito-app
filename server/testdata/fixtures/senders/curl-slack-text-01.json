@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "curl/8.11.1"
+    },
+    "body": "{\"text\":\"slack from curl\"}"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "ok"
+  },
+  "meta": {
+    "image": "curlimages/curl:8.11.1",
+    "label": "curl-slack-text",
+    "sender": "curl"
+  }
+}

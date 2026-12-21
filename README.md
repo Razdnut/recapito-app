@@ -29,9 +29,12 @@ Or run each component individually:
 
 - [Server core: running, configuration, credentials](docs/server-core.md)
 - [Admin web application: build, screens, security](docs/admin-webapp.md)
+- [Discord- and Slack-format receivers](docs/webhook-receivers.md)
 - [Message model and priority table](docs/message-model.md)
 - [ntfy and Gotify receivers](docs/receivers-ntfy-gotify.md)
 - [Private API specification](docs/private-api.md)
 - [Compatibility matrix](docs/compatibility-matrix.md)
 - [Edge-case list](docs/edge-cases.md)
 - [Recorded fixtures](server/testdata/fixtures/README.md)
+
+Sender tests that run Uptime Kuma, Grafana, Home Assistant and curl from Docker: `scripts/e2e-senders.sh` (needs Docker; not part of `make check`).

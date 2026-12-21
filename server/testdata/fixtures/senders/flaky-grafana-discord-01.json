@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Grafana"
+    },
+    "body": "{\"username\":\"Grafana\",\"content\":\"**Firing**\\n\\nValue: A=93, B=1\\nLabels:\\n - alertname = CPU high discord-flaky\\n - grafana_folder = e2e\\n - notify = discord-flaky\\n - severity = critical\\nAnnotations:\\n - description = Host nas is over 90 percent\\n - summary = CPU is at 93 percent (discord-flaky)\\nSource: http://localhost:3000/alerting/grafana/eg7xrgbgr0jy8c/view?orgId=1\\nSilence: http://localhost:3000/alerting/silence/new?alertmanager=grafana\\u0026matcher=__alert_rule_uid__%3Deg7xrgbgr0jy8c\\u0026matcher=notify%3Ddiscord-flaky\\u0026matcher=severity%3Dcritical\\u0026orgId=1\\n\",\"embeds\":[{\"title\":\"[FIRING:1] CPU high discord-flaky (e2e discord-flaky critical)\",\"type\":\"rich\",\"url\":\"http://localhost:3000/alerting/list\",\"color\":14037554,\"footer\":{\"text\":\"Grafana v12.3.1\",\"icon_url\":\"https://grafana.com/static/assets/img/fav32.png\"}}]}"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "Retry-After": "1"
+    },
+    "body": "injected by hook-recorder"
+  },
+  "meta": {
+    "image": "grafana/grafana:12.3.1",
+    "injected_fault": true,
+    "label": "flaky-grafana-discord",
+    "sender": "grafana"
+  }
+}

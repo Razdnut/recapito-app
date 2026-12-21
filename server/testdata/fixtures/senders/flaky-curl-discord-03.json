@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "curl/8.11.1"
+    },
+    "body": "{\"content\":\"after retries\"}"
+  },
+  "response": {
+    "status": 204,
+    "headers": {},
+    "body": ""
+  },
+  "meta": {
+    "image": "curlimages/curl:8.11.1",
+    "label": "flaky-curl-discord",
+    "sender": "curl"
+  }
+}

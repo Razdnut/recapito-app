@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "User-Agent": "Grafana"
+    },
+    "body": "{\"username\":\"Grafana\",\"attachments\":[{\"title\":\"[FIRING:1] CPU high slack-flaky (e2e slack-flaky critical)\",\"title_link\":\"http://localhost:3000/alerting/grafana/fg7xrgbjnwagwa/view?orgId=1\",\"text\":\"**Firing**\\n\\nValue: A=93, B=1\\nLabels:\\n - alertname = CPU high slack-flaky\\n - grafana_folder = e2e\\n - notify = slack-flaky\\n - severity = critical\\nAnnotations:\\n - description = Host nas is over 90 percent\\n - summary = CPU is at 93 percent (slack-flaky)\\nSource: http://localhost:3000/alerting/grafana/fg7xrgbjnwagwa/view?orgId=1\\nSilence: http://localhost:3000/alerting/silence/new?alertmanager=grafana\\u0026matcher=__alert_rule_uid__%3Dfg7xrgbjnwagwa\\u0026matcher=notify%3Dslack-flaky\\u0026matcher=severity%3Dcritical\\u0026orgId=1\\n\",\"fallback\":\"[FIRING:1] CPU high slack-flaky (e2e slack-flaky critical)\",\"footer\":\"Grafana v12.3.1\",\"footer_icon\":\"https://grafana.com/static/assets/img/fav32.png\",\"color\":\"#D63232\",\"ts\":1797851380}]}"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "Retry-After": "1"
+    },
+    "body": "injected by hook-recorder"
+  },
+  "meta": {
+    "image": "grafana/grafana:12.3.1",
+    "injected_fault": true,
+    "label": "flaky-grafana-slack",
+    "sender": "grafana"
+  }
+}

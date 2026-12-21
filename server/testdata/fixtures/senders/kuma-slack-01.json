@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/slack/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Uptime-Kuma/2.5.13"
+    },
+    "body": "{\"text\":\"[Closed port] [🔴 Down] connect ECONNREFUSED 127.0.0.1:9\",\"channel\":\"#alerts\",\"username\":\"Uptime Kuma\",\"attachments\":[{\"color\":\"#e01e5a\",\"blocks\":[{\"type\":\"header\",\"text\":{\"type\":\"plain_text\",\"text\":\"Closed port\"}},{\"type\":\"section\",\"fields\":[{\"type\":\"mrkdwn\",\"text\":\"*Message*\\n[Closed port] [🔴 Down] connect ECONNREFUSED 127.0.0.1:9\"},{\"type\":\"mrkdwn\",\"text\":\"*Time (UTC)*\\n2026-12-21 11:11:51\"}]},{\"type\":\"actions\",\"elements\":[{\"type\":\"button\",\"text\":{\"type\":\"plain_text\",\"text\":\"Visit site\"},\"value\":\"Site\",\"url\":\"http://127.0.0.1:9/\"}]}]}]}"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/plain; charset=utf-8"
+    },
+    "body": "ok"
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-slack",
+    "sender": "uptime-kuma"
+  }
+}

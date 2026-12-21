@@ -1,0 +1,21 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/hooks/discord/{secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "HomeAssistant/2026.12.0 aiohttp/3.14.5 Python/3.14"
+    },
+    "body": "{\"username\": \"Home Assistant\", \"content\": \"Front door opened at 08:15 \\u2705\"}"
+  },
+  "response": {
+    "status": 204,
+    "headers": {},
+    "body": ""
+  },
+  "meta": {
+    "image": "ghcr.io/home-assistant/home-assistant:2026.12.0",
+    "label": "ha-discord",
+    "sender": "home-assistant"
+  }
+}
