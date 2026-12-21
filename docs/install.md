@@ -4,7 +4,7 @@ The Go server serves the embedded admin web app and keeps its state in one SQLit
 
 ## Image access and local build
 
-The [container workflow](../.github/workflows/image.yml) publishes the Alpine image to `ghcr.io/razdnut/recapito` for `linux/amd64` and `linux/arm64`. `latest` follows successful builds of `main`; the workflow also emits SHA tags and version tags for matching releases. Pin an existing version or digest for repeatable deployments. The image runs as UID and GID `10001`; the Compose config makes its filesystem read-only except for mounted data.
+The [container workflow](../.github/workflows/image.yml) publishes the Alpine image to `ghcr.io/razdnut/recapito` for `linux/amd64` and `linux/arm64`. `latest` follows successful builds of `main`, and each build also gets a `sha-<commit>` tag. Version tags such as `0.2.0` and `0.2` come from the [Release workflow](releasing.md) when a version is tagged. Pin an existing version or digest for repeatable deployments. The image runs as UID and GID `10001`; the Compose config makes its filesystem read-only except for mounted data.
 
 If pulling the package requires authentication, use a GitHub account with package read access and follow [GitHub's GHCR sign-in instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry). Do not put a GitHub token in `compose.yaml` or `.env`.
 

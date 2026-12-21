@@ -1,6 +1,6 @@
-.PHONY: image smoke-image smoke-compose build check check-server check-web check-android
+.PHONY: image smoke-image smoke-compose build check check-server check-web check-android check-release
 
-check: check-server check-web check-android
+check: check-server check-web check-android check-release
 
 check-server:
 	cd server && go vet ./... && go test -count=1 ./... && go build ./...
@@ -10,6 +10,9 @@ check-web:
 
 check-android:
 	cd android && ./gradlew testDebugUnitTest assembleDebug
+
+check-release:
+	scripts/release-test.sh
 
 # Builds the web app, copies it where the Go binary embeds it, then builds the binary.
 build:

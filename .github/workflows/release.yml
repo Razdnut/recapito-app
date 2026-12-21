@@ -1,0 +1,182 @@
+name: Release
+
+# Pushing a tag such as v0.2.0, or v0.2.0-rc.1 for a release candidate,
+# releases that commit: the signed APK and the container image are built, and
+# only once both succeed is a GitHub release created with the APK, its
+# checksum and notes. See docs/releasing.md.
+#
+# Pull requests that touch this path run the APK job as a dry run: it signs
+# with a throwaway key, never the real one, shows the notes in the job summary
+# and publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - android/**
+      - scripts/release-*.sh
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # Named explicitly so run steps get -o pipefail and a failing script before
+    # a pipe to tee fails its step.
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  apk:
+    name: Signed APK and release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The notes list the commits since the previous release tag.
+          fetch-depth: 0
+      - name: Release script checks
+        run: scripts/release-test.sh
+      - id: version
+        name: Version from the tag
+        env:
+          # A dry run builds as if this tag had been pushed.
+          TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-rc.1' }}
+        run: |
+          scripts/release-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+      - name: Signing key
+        env:
+          DRY_RUN: ${{ github.event_name != 'push' }}
+          # Only a tag push reads the real key, even where a pull request
+          # could read the secrets.
+          KEYSTORE_BASE64: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          keystore="$RUNNER_TEMP/upload.jks"
+          if [ "$DRY_RUN" = true ]; then
+            keytool -genkeypair -keystore "$keystore" -storetype PKCS12 -alias dry-run \
+              -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Recapito dry run" \
+              -storepass dry-run-only -keypass dry-run-only
+            exit 0
+          fi
+          missing=()
+          [ -n "$KEYSTORE_BASE64" ] || missing+=(ANDROID_KEYSTORE_BASE64)
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            has="HAS_$name"
+            [ "${!has}" = true ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error title=Android signing key missing::Add the repository secrets ${missing[*]} as described in docs/releasing.md, then re-run this workflow."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+      - id: apk
+        name: Build, sign and check the release APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          RECAPITO_ANDROID_KEYSTORE: ${{ runner.temp }}/upload.jks
+          # The step before stops a tag push that lacks any of the secrets, so
+          # the throwaway key's values after || only ever reach a dry run.
+          RECAPITO_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
+          RECAPITO_ANDROID_KEY_ALIAS: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_ALIAS || 'dry-run' }}
+          RECAPITO_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_PASSWORD || 'dry-run-only' }}
+        run: scripts/release-apk.sh "$VERSION" "$CODE" dist | tee -a "$GITHUB_OUTPUT"
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+      - name: Release notes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          APK: ${{ steps.apk.outputs.apk }}
+          CERT: ${{ steps.apk.outputs.cert_sha256 }}
+          DRY_RUN: ${{ github.event_name != 'push' }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs"
+          {
+            echo "## Install"
+            echo
+            echo "- **Container image:** \`$image\` for \`linux/amd64\` and \`linux/arm64\`. Before updating a server, read [Back up, update, and restore]($docs/backup.md)."
+            echo "- **Android app:** \`$APK\`, attached below. The [Android guide]($docs/android.md) says what this version of the app does and which Android versions it supports."
+            echo
+            echo "To check a downloaded APK, run \`sha256sum -c SHA256SUMS\` next to it, and compare the certificate digest that \`apksigner verify --print-certs $APK\` prints with this one:"
+            echo
+            echo '```text'
+            echo "$CERT"
+            echo '```'
+            echo
+            scripts/release-notes.sh "$TAG" HEAD
+          } > dist/notes.md
+          if [ "$DRY_RUN" = true ]; then
+            {
+              echo "# Dry run: notes $TAG would publish"
+              echo
+              echo "This run signed with a throwaway key and published nothing."
+              echo
+              cat dist/notes.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  image:
+    name: Container image
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image.yml
+
+  publish:
+    name: GitHub release
+    if: github.event_name == 'push'
+    needs: [apk, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.apk.outputs.version }}
+          PRERELEASE: ${{ needs.apk.outputs.prerelease }}
+        run: |
+          files=("dist/recapito-$VERSION.apk" dist/SHA256SUMS)
+          flags=(--title "Recapito $VERSION" --notes-file dist/notes.md)
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          # A re-run after a failed upload replaces the assets of the release it already made.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" "${flags[@]}"
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" --verify-tag "${flags[@]}" "${files[@]}"
+          fi

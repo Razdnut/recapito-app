@@ -13,7 +13,9 @@ on:
       - .github/workflows/image.yml
   push:
     branches: [main]
-    tags: ["v*"]
+  # Release tags reach this workflow through release.yml, which publishes the
+  # GitHub release only after the image is pushed.
+  workflow_call:
 
 jobs:
   smoke:

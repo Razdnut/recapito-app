@@ -22,6 +22,6 @@ Recapito receives notifications from tools that can send to your URL, normalizes
 - [ntfy and Gotify field and error reference](receivers-ntfy-gotify.md)
 - [Discord and Slack payload and response reference](webhook-receivers.md)
 - [Private API](private-api.md), [message model](message-model.md), and [edge cases](edge-cases.md)
-- [Development and checks](development.md), [brand assets](brand/README.md), and [recorded fixtures](../server/testdata/fixtures/README.md)
+- [Development and checks](development.md), [releasing a version](releasing.md), [brand assets](brand/README.md), and [recorded fixtures](../server/testdata/fixtures/README.md)
 
 [Back to Recapito](../README.md)
