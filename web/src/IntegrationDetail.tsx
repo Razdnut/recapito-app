@@ -64,7 +64,8 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
       </p>
       <h1>{integration.name}</h1>
       <p className="muted">
-        {info?.label ?? integration.protocol} · {integration.enabled ? "Enabled" : "Disabled"} · last received {when(integration.last_received_at)}
+        {info?.label ?? integration.protocol} · {integration.enabled ? "Enabled" : "Disabled"} · last received{" "}
+        {when(integration.last_received_at)}
         {integration.rotated_at ? ` · key rotated ${when(integration.rotated_at)}` : ""}
       </p>
       {error && (
@@ -221,15 +222,16 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
 export function MessageRow({ m }: { m: Message }) {
   return (
     <li>
-      <div className="msg-head">
+      <time className="msg-time" dateTime={m.received_at}>
+        {when(m.received_at)}
+      </time>
+      <div className="msg-body">
         <strong>{m.title || "(no title)"}</strong>
-        <span className="muted">
-          {when(m.received_at)} · priority {m.priority.mapped}
-        </span>
+        <p className="msg-text">{m.text}</p>
+        <p className={m.priority.mapped === "urgent" ? "msg-priority urgent" : "msg-priority"}>priority {m.priority.mapped}</p>
+        {m.metadata?.tags && m.metadata.tags.length > 0 && <p className="muted">Tags: {m.metadata.tags.join(", ")}</p>}
+        {m.metadata?.click_url && <p className="muted">Link: {m.metadata.click_url}</p>}
       </div>
-      <p className="msg-text">{m.text}</p>
-      {m.metadata?.tags && m.metadata.tags.length > 0 && <p className="muted">Tags: {m.metadata.tags.join(", ")}</p>}
-      {m.metadata?.click_url && <p className="muted">Link: {m.metadata.click_url}</p>}
     </li>
   );
 }

@@ -44,66 +44,76 @@ export function Integrations() {
           {error}
         </p>
       )}
-      {list === null && !error ? (
-        <p>Loading…</p>
-      ) : list && list.length === 0 ? (
-        <p className="muted">No integrations yet. Create one below, then point a sender at its address.</p>
-      ) : (
-        list && (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Protocol</th>
-                <th>Status</th>
-                <th>Last received</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((i) => (
-                <tr key={i.id}>
-                  <td>
-                    <a href={`#/integrations/${encodeURIComponent(i.id)}`}>{i.name}</a>
-                  </td>
-                  <td>{protocolInfo(i.protocol)?.label ?? i.protocol}</td>
-                  <td>{i.enabled ? "Enabled" : "Disabled"}</td>
-                  <td>{when(i.last_received_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )
-      )}
+      <div className="layout">
+        <div>
+          {list === null && !error ? (
+            <p>Loading…</p>
+          ) : list && list.length === 0 ? (
+            <p className="muted">No integrations yet. Create one below, then point a sender at its address.</p>
+          ) : (
+            list && (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Protocol</th>
+                    <th>Status</th>
+                    <th>Last received</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((i) => (
+                    <tr key={i.id}>
+                      <td>
+                        <a href={`#/integrations/${encodeURIComponent(i.id)}`}>{i.name}</a>
+                      </td>
+                      <td>{protocolInfo(i.protocol)?.label ?? i.protocol}</td>
+                      <td>{i.enabled ? "Enabled" : "Disabled"}</td>
+                      <td>{when(i.last_received_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          )}
+        </div>
 
-      <form onSubmit={create} className="card">
-        <h2>New integration</h2>
-        <label>
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Uptime Kuma" required maxLength={100} />
-        </label>
-        <fieldset>
-          <legend>Protocol</legend>
-          {PROTOCOLS.map((p) => (
-            <label key={p.id} className="radio">
-              <input type="radio" name="protocol" value={p.id} checked={protocol === p.id} onChange={() => setProtocol(p.id)} />
-              <span>
-                <strong>{p.label}</strong>
-                <span className="muted"> {p.summary}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {info?.needsTopic && (
+        <form onSubmit={create} className="card">
+          <h2>New integration</h2>
           <label>
-            Topic
-            <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="alerts" required pattern="[A-Za-z0-9_\-]{1,64}" />
-            <span className="muted">Letters, digits, underscore and hyphen.</span>
+            Name
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Uptime Kuma" required maxLength={100} />
           </label>
-        )}
-        <button type="submit" disabled={busy}>
-          {busy ? "Creating…" : "Create integration"}
-        </button>
-      </form>
+          <fieldset>
+            <legend>Protocol</legend>
+            {PROTOCOLS.map((p) => (
+              <label key={p.id} className="radio">
+                <input type="radio" name="protocol" value={p.id} checked={protocol === p.id} onChange={() => setProtocol(p.id)} />
+                <span>
+                  <strong>{p.label}</strong>
+                  <span className="muted"> {p.summary}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {info?.needsTopic && (
+            <label>
+              Topic
+              <input
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="alerts"
+                required
+                pattern="[A-Za-z0-9_\-]{1,64}"
+              />
+              <span className="muted">Letters, digits, underscore and hyphen.</span>
+            </label>
+          )}
+          <button type="submit" disabled={busy}>
+            {busy ? "Creating…" : "Create integration"}
+          </button>
+        </form>
+      </div>
     </>
   );
 }
