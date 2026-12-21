@@ -1,0 +1,381 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"recapito/server/internal/model"
+	"recapito/server/internal/secret"
+)
+
+// Settings holds the admin-tunable storage policy.
+type Settings struct {
+	RetentionHours  int   `json:"retention_hours"`
+	MaxStorageBytes int64 `json:"max_storage_bytes"`
+}
+
+// Defaults and bounds for Settings.
+const (
+	DefaultRetentionHours  = 12
+	MaxRetentionHours      = 24 * 365
+	DefaultMaxStorageBytes = 256 << 20
+	MinMaxStorageBytes     = 1 << 20
+)
+
+// Settings returns the current policy.
+func (s *Store) Settings(ctx context.Context) (Settings, error) {
+	return s.settings(ctx, s.db)
+}
+
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) settings(ctx context.Context, q queryer) (Settings, error) {
+	out := Settings{RetentionHours: DefaultRetentionHours, MaxStorageBytes: DefaultMaxStorageBytes}
+	var v string
+	if err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'retention_hours'").Scan(&v); err == nil {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			out.RetentionHours = n
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	if err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'max_storage_bytes'").Scan(&v); err == nil {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			out.MaxStorageBytes = n
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	return out, nil
+}
+
+// UpdateSettings validates and stores the policy, then prunes to it.
+func (s *Store) UpdateSettings(ctx context.Context, retentionHours *int, maxStorage *int64) (Settings, error) {
+	if retentionHours != nil && (*retentionHours < 1 || *retentionHours > MaxRetentionHours) {
+		return Settings{}, fmt.Errorf("%w: retention_hours must be between 1 and %d", ErrInvalid, MaxRetentionHours)
+	}
+	if maxStorage != nil && *maxStorage < MinMaxStorageBytes {
+		return Settings{}, fmt.Errorf("%w: max_storage_bytes must be at least %d", ErrInvalid, MinMaxStorageBytes)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Settings{}, err
+	}
+	defer tx.Rollback()
+	put := func(k, v string) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO settings(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, v)
+		return err
+	}
+	if retentionHours != nil {
+		if err := put("retention_hours", strconv.Itoa(*retentionHours)); err != nil {
+			return Settings{}, err
+		}
+	}
+	if maxStorage != nil {
+		if err := put("max_storage_bytes", strconv.FormatInt(*maxStorage, 10)); err != nil {
+			return Settings{}, err
+		}
+	}
+	// Prune under the new policy in the same transaction: either the policy
+	// changes and the excess is gone, or neither happens.
+	if _, err := s.pruneTx(ctx, tx); err != nil {
+		return Settings{}, err
+	}
+	set, err := s.settings(ctx, tx)
+	if err != nil {
+		return Settings{}, err
+	}
+	return set, tx.Commit()
+}
+
+// InsertMessage assigns id, cursor and received time, validates, and commits
+// the message before returning. Callers must not acknowledge a sender until it
+// returns without error. It also enforces the storage limit in the same
+// transaction, never evicting the message just stored.
+func (s *Store) InsertMessage(ctx context.Context, m model.Message) (model.Message, error) {
+	return s.insertMessage(ctx, m, "")
+}
+
+// InsertSourceMessage is InsertMessage for a message published with a source
+// credential. The credential and the integration's enabled flag are checked
+// inside the write transaction, so a request that passed authentication before
+// a rotation, disable or delete cannot commit after it; it gets ErrNotFound.
+func (s *Store) InsertSourceMessage(ctx context.Context, m model.Message, credential string) (model.Message, error) {
+	return s.insertMessage(ctx, m, secret.HashToken(credential))
+}
+
+func (s *Store) insertMessage(ctx context.Context, m model.Message, credentialHash string) (model.Message, error) {
+	id, err := secret.NewID("msg_")
+	if err != nil {
+		return model.Message{}, err
+	}
+	m.ID = id
+	m.Cursor = 0
+	m.ReceivedAt = s.now()
+	if err := m.Validate(); err != nil {
+		return model.Message{}, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	body, err := json.Marshal(m)
+	if err != nil {
+		return model.Message{}, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.Message{}, err
+	}
+	defer tx.Rollback()
+	upd := "UPDATE integrations SET last_received_at = ? WHERE id = ?"
+	updArgs := []any{s.ms(m.ReceivedAt), m.Source.IntegrationID}
+	if credentialHash != "" {
+		upd += " AND credential_hash = ? AND enabled = 1"
+		updArgs = append(updArgs, credentialHash)
+	}
+	ur, err := tx.ExecContext(ctx, upd, updArgs...)
+	if err != nil {
+		return model.Message{}, err
+	}
+	if n, _ := ur.RowsAffected(); n == 0 {
+		return model.Message{}, ErrNotFound
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO messages(id, integration_id, protocol, received_at, priority_rank, title, text, body_json, size)
+		VALUES (?,?,?,?,?,?,?,?,?)`, m.ID, m.Source.IntegrationID, string(m.Source.Protocol), s.ms(m.ReceivedAt),
+		m.Priority.MappedRank, m.Title, m.Text, string(body), len(body))
+	if err != nil {
+		return model.Message{}, err
+	}
+	m.Cursor, err = res.LastInsertId()
+	if err != nil {
+		return model.Message{}, err
+	}
+	set, err := s.settings(ctx, tx)
+	if err != nil {
+		return model.Message{}, err
+	}
+	if _, err := trimToSize(ctx, tx, set.MaxStorageBytes, m.Cursor); err != nil {
+		return model.Message{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return model.Message{}, err
+	}
+	return m, nil
+}
+
+type execer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// trimToSize deletes the oldest messages until the retained total fits limit,
+// never touching keep. The total comes from message_stats and only the oldest
+// rows needed are read, so an insert under the limit costs one small query.
+func trimToSize(ctx context.Context, e execer, limit, keep int64) (int64, error) {
+	var total int64
+	if err := e.QueryRowContext(ctx, "SELECT total_bytes FROM message_stats WHERE id = 1").Scan(&total); err != nil {
+		return 0, err
+	}
+	excess := total - limit
+	var cut int64
+	for excess > 0 {
+		rows, err := e.QueryContext(ctx, "SELECT cursor, size FROM messages WHERE cursor > ? AND cursor <> ? ORDER BY cursor LIMIT 256", cut, keep)
+		if err != nil {
+			return 0, err
+		}
+		n := 0
+		for rows.Next() && excess > 0 {
+			var cur, size int64
+			if err := rows.Scan(&cur, &size); err != nil {
+				rows.Close()
+				return 0, err
+			}
+			cut, excess, n = cur, excess-size, n+1
+		}
+		iterErr := rows.Err()
+		rows.Close()
+		if iterErr != nil {
+			return 0, iterErr
+		}
+		if n == 0 {
+			break
+		}
+	}
+	if cut == 0 {
+		return 0, nil
+	}
+	res, err := e.ExecContext(ctx, "DELETE FROM messages WHERE cursor <= ? AND cursor <> ?", cut, keep)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// Prune deletes messages older than the retention window or over the storage
+// limit and returns how many were removed.
+func (s *Store) Prune(ctx context.Context) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n, err := s.pruneTx(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// pruneTx reads the policy and applies it inside tx, so the policy that
+// deletes is the one that is committed with the deletion.
+func (s *Store) pruneTx(ctx context.Context, tx *sql.Tx) (int64, error) {
+	set, err := s.settings(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	cutoff := s.now().Add(-time.Duration(set.RetentionHours) * time.Hour)
+	res, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE received_at < ?", s.ms(cutoff))
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	trimmed, err := trimToSize(ctx, tx, set.MaxStorageBytes, -1)
+	if err != nil {
+		return 0, err
+	}
+	return n + trimmed, nil
+}
+
+// MessageFilter selects messages for List.
+type MessageFilter struct {
+	AfterCursor   int64
+	BeforeCursor  int64 // 0 means unset; mutually exclusive with AfterCursor
+	Limit         int
+	IntegrationID string
+	Protocol      string
+	MinRank       int
+	Query         string
+}
+
+// MessagePage is one page of List results.
+type MessagePage struct {
+	Messages        []model.Message
+	HasMore         bool
+	GapDetected     bool
+	OldestAvailable int64
+	LatestCursor    int64
+}
+
+// Bounds returns the oldest retained cursor (latest+1 when empty) and the latest assigned cursor.
+func (s *Store) Bounds(ctx context.Context) (oldest, latest int64, err error) {
+	var min sql.NullInt64
+	if err = s.db.QueryRowContext(ctx, "SELECT MIN(cursor) FROM messages").Scan(&min); err != nil {
+		return
+	}
+	err = s.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'messages'), 0)").Scan(&latest)
+	if err != nil {
+		return
+	}
+	if min.Valid {
+		oldest = min.Int64
+	} else {
+		oldest = latest + 1
+	}
+	return
+}
+
+// List returns messages matching f. Pages ascend by cursor (catch-up) unless BeforeCursor is set, which pages descending (history).
+func (s *Store) List(ctx context.Context, f MessageFilter) (MessagePage, error) {
+	if f.Limit <= 0 {
+		f.Limit = 50
+	}
+	if f.Limit > 200 {
+		f.Limit = 200
+	}
+	var where []string
+	var args []any
+	asc := f.BeforeCursor == 0
+	if f.AfterCursor > 0 {
+		where, args = append(where, "cursor > ?"), append(args, f.AfterCursor)
+	}
+	if f.BeforeCursor > 0 {
+		where, args = append(where, "cursor < ?"), append(args, f.BeforeCursor)
+	}
+	if f.IntegrationID != "" {
+		where, args = append(where, "integration_id = ?"), append(args, f.IntegrationID)
+	}
+	if f.Protocol != "" {
+		where, args = append(where, "protocol = ?"), append(args, f.Protocol)
+	}
+	if f.MinRank > 0 {
+		where, args = append(where, "priority_rank >= ?"), append(args, f.MinRank)
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		where = append(where, "instr(lower(title || char(10) || text), lower(?)) > 0")
+		args = append(args, q)
+	}
+	query := "SELECT cursor, body_json FROM messages"
+	if len(where) > 0 {
+		query += " WHERE " + strings.Join(where, " AND ")
+	}
+	if asc {
+		query += " ORDER BY cursor ASC"
+	} else {
+		query += " ORDER BY cursor DESC"
+	}
+	query += " LIMIT ?"
+	args = append(args, f.Limit+1)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return MessagePage{}, err
+	}
+	defer rows.Close()
+	page := MessagePage{Messages: []model.Message{}}
+	for rows.Next() {
+		var cur int64
+		var body string
+		if err := rows.Scan(&cur, &body); err != nil {
+			return MessagePage{}, err
+		}
+		var m model.Message
+		if err := json.Unmarshal([]byte(body), &m); err != nil {
+			return MessagePage{}, err
+		}
+		m.Cursor = cur
+		page.Messages = append(page.Messages, m)
+	}
+	if err := rows.Err(); err != nil {
+		return MessagePage{}, err
+	}
+	if len(page.Messages) > f.Limit {
+		page.HasMore = true
+		page.Messages = page.Messages[:f.Limit]
+	}
+	if page.OldestAvailable, page.LatestCursor, err = s.Bounds(ctx); err != nil {
+		return MessagePage{}, err
+	}
+	page.GapDetected = f.AfterCursor > 0 && f.AfterCursor < page.OldestAvailable-1
+	return page, nil
+}
+
+// DeleteMessage removes one message and returns its cursor.
+func (s *Store) DeleteMessage(ctx context.Context, id string) (int64, error) {
+	var cur int64
+	err := s.db.QueryRowContext(ctx, "DELETE FROM messages WHERE id = ? RETURNING cursor", id).Scan(&cur)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return cur, err
+}
+
+// ClearMessages removes all stored messages.
+func (s *Store) ClearMessages(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM messages")
+	return err
+}

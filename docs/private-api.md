@@ -55,6 +55,16 @@ Error messages must never echo secret tokens, webhook path secrets, or raw messa
   - `200 OK`: `{"status":"ok"}` when the server process and SQLite store are ready.
   - `503 Service Unavailable`: `{"status":"degraded"}` when storage is unavailable.
 
+## 4a. Source ingest (interim)
+
+- `POST /api/v1/ingest`
+  - Auth: `Authorization: Bearer rcp_src_...` (a source credential; it can do nothing else).
+  - Request: `{"title": "...", "text": "...", "priority": 3}`; `priority` is optional (`1`-`5` or `min`..`max`).
+  - Response `201 Created`: `{"id": "msg_...", "cursor": 43, "received_at": "..."}`, sent only after the message is stored.
+  - `403` when the integration is disabled, `413` over the body limit, `429` over the rate limit.
+
+Protocol receivers added later use the same storage path. See [server-core.md](server-core.md).
+
 ## 5. Device API (Android client)
 
 ### 5.1 Complete device pairing
@@ -148,7 +158,7 @@ Recapito provides a persistent event stream for always-on Android connections an
 - `GET /api/v1/events/stream`
   - Auth: Device bearer token OR Admin session cookie.
   - Transport:
-    - Primary: Server-Sent Events (`Accept: text/event-stream`) over HTTP/1.1 or HTTP/2, and WebSocket upgrade (`GET /api/v1/events/ws`) carrying the exact same JSON frame schema so clients and proxies have a clean fallback.
+    - Primary: Server-Sent Events (`Accept: text/event-stream`) over HTTP/1.1 or HTTP/2, and WebSocket upgrade (`GET /api/v1/events/ws`) carrying the exact same JSON frame schema so clients and proxies have a clean fallback. **Current status:** only SSE is implemented (piece 2); the WebSocket endpoint is a future contract and answers `404` today.
   - Query / header resume:
     - `after_cursor` query parameter or standard `Last-Event-ID` header (containing the last processed `cursor`).
     - When `after_cursor` is supplied, the server replays retained messages with `cursor > after_cursor` in ascending order before switching to live delivery.
@@ -171,6 +181,8 @@ All admin endpoints require a valid admin session cookie; mutating endpoints als
 - `GET /api/v1/admin/session` — returns current session status and CSRF token.
 
 ### 6.2 Integrations
+
+> **Current status (piece 2):** integration responses carry the integration record, the plaintext `credential` (create and rotate only), `ingest_url` (the interim `POST /api/v1/ingest`) and one `curl` `example`. Protocol-specific endpoint URLs, per-protocol examples, supported-field metadata, recent delivery details and normalization of test messages through a protocol pipeline are a future contract that arrives with the receivers (pieces 3 and 4) and the webapp (piece 5); where this section lists them, they are not available yet. `POST .../test` today stores a plain test message directly.
 
 - `GET /api/v1/admin/integrations` — lists integrations with protocol, logical address/topic, status, last received timestamp, and supported-fields summary (never returns plaintext secrets).
 - `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, optional `topic` for ntfy). Returns integration metadata, exact endpoint URL, and plaintext `credential` **once**, plus protocol example and supported fields metadata.

@@ -4,7 +4,7 @@ Recapito is a self-hosted notification server with multiple receive interfaces (
 
 ## Repository layout
 
-- `server/` — Go backend (internal message model, receive prototype, fixtures, and tests)
+- `server/` — Go backend (storage, credentials, admin sessions, API, internal message model, receive prototype, fixtures, and tests)
 - `web/` — TypeScript, React, and Vite admin web application
 - `android/` — Kotlin and Jetpack Compose Android application
 - `docs/` — Architecture contracts, internal message model, priority table, private API specification, compatibility matrix, and edge-case list
@@ -27,6 +27,7 @@ Or run each component individually:
 
 ## Documentation
 
+- [Server core: running, configuration, credentials](docs/server-core.md)
 - [Message model and priority table](docs/message-model.md)
 - [Private API specification](docs/private-api.md)
 - [Compatibility matrix](docs/compatibility-matrix.md)

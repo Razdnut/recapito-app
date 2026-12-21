@@ -1,0 +1,379 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"recapito/server/internal/hub"
+	"recapito/server/internal/model"
+	"recapito/server/internal/secret"
+	"recapito/server/internal/store"
+)
+
+const sessionCookie = "recapito_session"
+
+// adminAuth resolves the admin session cookie. Requests that can change state
+// must also carry the session's CSRF token in X-CSRF-Token; a cookie alone
+// never authorizes a mutation. It writes the failure response itself.
+func (s *Server) adminAuth(w http.ResponseWriter, r *http.Request, mutating bool) (store.Session, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || !secret.HasPrefix(c.Value, secret.PrefixSession) {
+		s.denyAuth(w, r)
+		return store.Session{}, false
+	}
+	sess, err := s.st.SessionByToken(r.Context(), c.Value)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			s.denyAuth(w, r)
+		} else {
+			s.internalError(w, "session lookup", err)
+		}
+		return store.Session{}, false
+	}
+	if !s.budget(w, s.readerRL, "ses:"+secret.HashToken(c.Value)) {
+		return store.Session{}, false
+	}
+	if mutating && !secret.Equal(r.Header.Get("X-CSRF-Token"), sess.CSRFToken) {
+		writeError(w, http.StatusForbidden, "csrf", "A valid X-CSRF-Token header is required.")
+		return store.Session{}, false
+	}
+	return sess, true
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, value string, ttl time.Duration) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(ttl / time.Second),
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	// Admit the attempt before any password work: every attempt, right or wrong,
+	// spends the address's login budget, and only a few verifications run at once,
+	// so login cannot be used to exhaust CPU or memory (argon2 is deliberately heavy).
+	if !s.budget(w, s.loginRL, s.clientIP(r)) {
+		return
+	}
+	var in struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, adminBodyLimit, &in) {
+		return
+	}
+	admin, err := s.st.AdminByUsername(r.Context(), in.Username)
+	hash := s.dummyHash
+	if err == nil {
+		hash = admin.PasswordHash
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.internalError(w, "login lookup", err)
+		return
+	}
+	// The slot is held only for the hashing itself, never while a client is still
+	// sending its body.
+	release, ok := s.verifying.Acquire("verify")
+	if !ok {
+		tooMany(w, time.Second)
+		return
+	}
+	match := func() bool {
+		defer release()
+		m, _ := secret.VerifyPassword(in.Password, hash)
+		return m
+	}()
+	if err != nil || !match {
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Username or password is not correct.")
+		return
+	}
+	tok, sess, err := s.st.CreateSession(r.Context(), admin.ID, admin.PasswordHash, s.cfg.SessionTTL)
+	if errors.Is(err, store.ErrNotFound) {
+		// The password changed while this login was being verified.
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Username or password is not correct.")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "create session", err)
+		return
+	}
+	s.setSessionCookie(w, tok, s.cfg.SessionTTL)
+	writeJSON(w, http.StatusOK, map[string]any{"admin": map[string]string{"username": admin.Username}, "csrf_token": sess.CSRFToken, "expires_at": sess.ExpiresAt})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	c, _ := r.Cookie(sessionCookie)
+	if err := s.st.DeleteSession(r.Context(), c.Value); err != nil {
+		s.internalError(w, "logout", err)
+		return
+	}
+	s.setSessionCookie(w, "", -time.Second)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.adminAuth(w, r, false)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"admin": map[string]string{"username": sess.Username}, "csrf_token": sess.CSRFToken, "expires_at": sess.ExpiresAt})
+}
+
+func (s *Server) baseURL(r *http.Request) string {
+	if s.cfg.PublicURL != "" {
+		return strings.TrimRight(s.cfg.PublicURL, "/")
+	}
+	scheme := "http"
+	if r.TLS != nil || (s.cfg.TrustForwardedFor && r.Header.Get("X-Forwarded-Proto") == "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+func (s *Server) handleListIntegrations(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, false); !ok {
+		return
+	}
+	list, err := s.st.Integrations(r.Context())
+	if err != nil {
+		s.internalError(w, "list integrations", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"integrations": list})
+}
+
+func (s *Server) handleGetIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, false); !ok {
+		return
+	}
+	i, err := s.st.Integration(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.storeError(w, "get integration", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"integration": i})
+}
+
+// credentialResponse is the only place a plaintext source credential leaves the server.
+func (s *Server) credentialResponse(r *http.Request, i store.Integration, cred string, status int, w http.ResponseWriter) {
+	ingest := s.baseURL(r) + "/api/v1/ingest"
+	writeJSON(w, status, map[string]any{
+		"integration": i,
+		"credential":  cred,
+		"ingest_url":  ingest,
+		"example":     fmt.Sprintf("curl -H 'Authorization: Bearer %s' -H 'Content-Type: application/json' -d '{\"title\":\"Hello\",\"text\":\"It works\"}' %s", cred, ingest),
+	})
+}
+
+func (s *Server) handleCreateIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	var in struct {
+		Name     string `json:"name"`
+		Protocol string `json:"protocol"`
+		Topic    string `json:"topic"`
+	}
+	if !readJSON(w, r, adminBodyLimit, &in) {
+		return
+	}
+	i, cred, err := s.st.CreateIntegration(r.Context(), in.Name, in.Protocol, in.Topic)
+	if err != nil {
+		s.storeError(w, "create integration", err)
+		return
+	}
+	s.credentialResponse(r, i, cred, http.StatusCreated, w)
+}
+
+func (s *Server) handleUpdateIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	var in struct {
+		Name    *string `json:"name"`
+		Enabled *bool   `json:"enabled"`
+	}
+	if !readJSON(w, r, adminBodyLimit, &in) {
+		return
+	}
+	i, err := s.st.UpdateIntegration(r.Context(), r.PathValue("id"), in.Name, in.Enabled)
+	if err != nil {
+		s.storeError(w, "update integration", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"integration": i})
+}
+
+func (s *Server) handleRotateIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	i, cred, err := s.st.RotateIntegration(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.storeError(w, "rotate integration", err)
+		return
+	}
+	s.credentialResponse(r, i, cred, http.StatusOK, w)
+}
+
+func (s *Server) handleDeleteIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	if err := s.st.DeleteIntegration(r.Context(), r.PathValue("id")); err != nil {
+		s.storeError(w, "delete integration", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleTestIntegration(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	i, err := s.st.Integration(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.storeError(w, "test integration", err)
+		return
+	}
+	msg, err := s.publish(r.Context(), model.Message{
+		Source:   model.SourceInfo{IntegrationID: i.ID, Protocol: model.Protocol(i.Protocol), Name: i.Name, Topic: i.Topic},
+		Title:    "Test message",
+		Text:     "This is a test notification from Recapito.",
+		Priority: model.WebhookDefaultPriority(),
+		Metadata: model.Metadata{Tags: []string{"test"}, Extras: map[string]string{"test": "true"}},
+	}, "")
+	if err != nil {
+		s.internalError(w, "test publish", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": msg.ID, "cursor": msg.Cursor})
+}
+
+func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, false); !ok {
+		return
+	}
+	devs, err := s.st.Devices(r.Context())
+	if err != nil {
+		s.internalError(w, "list devices", err)
+		return
+	}
+	type row struct {
+		store.Device
+		Connected bool `json:"connected"`
+	}
+	out := make([]row, 0, len(devs))
+	for _, d := range devs {
+		out = append(out, row{Device: d, Connected: s.hub.Connected(d.ID)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"devices": out})
+}
+
+func (s *Server) handlePairingToken(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	tok, exp, err := s.st.CreatePairingToken(r.Context(), s.cfg.PairingTTL)
+	if err != nil {
+		s.internalError(w, "pairing token", err)
+		return
+	}
+	server := s.baseURL(r)
+	q := url.Values{"server": {server}, "token": {tok}}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"server_url": server, "pairing_token": tok, "expires_at": exp,
+		"qr_payload": "recapito://pair?" + q.Encode(),
+	})
+}
+
+func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	id := r.PathValue("id")
+	if err := s.st.RevokeDevice(r.Context(), id); err != nil {
+		s.storeError(w, "revoke device", err)
+		return
+	}
+	s.hub.DisconnectDevice(id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDeleteMessage(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	id := r.PathValue("id")
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	cur, err := s.st.DeleteMessage(r.Context(), id)
+	if err != nil {
+		s.storeError(w, "delete message", err)
+		return
+	}
+	s.hub.Publish(hub.Event{Kind: "message_deleted", Payload: []byte(fmt.Sprintf(`{"type":"message_deleted","id":%q,"cursor":%d}`, id, cur))})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleClearMessages(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	if err := s.st.ClearMessages(r.Context()); err != nil {
+		s.internalError(w, "clear messages", err)
+		return
+	}
+	s.hub.Publish(hub.Event{Kind: "messages_cleared", Payload: []byte(`{"type":"messages_cleared"}`)})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, false); !ok {
+		return
+	}
+	set, err := s.st.Settings(r.Context())
+	if err != nil {
+		s.internalError(w, "settings", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, set)
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	var in struct {
+		RetentionHours  *int   `json:"retention_hours"`
+		MaxStorageBytes *int64 `json:"max_storage_bytes"`
+	}
+	if !readJSON(w, r, adminBodyLimit, &in) {
+		return
+	}
+	set, err := s.st.UpdateSettings(r.Context(), in.RetentionHours, in.MaxStorageBytes)
+	if err != nil {
+		s.storeError(w, "update settings", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, set)
+}
+
+// storeError maps expected store errors to responses and logs the rest.
+func (s *Server) storeError(w http.ResponseWriter, op string, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Not found.")
+	case errors.Is(err, store.ErrInvalid):
+		writeError(w, http.StatusBadRequest, "invalid_request", "The request has an invalid or missing field.")
+	default:
+		s.internalError(w, op, err)
+	}
+}
