@@ -34,6 +34,6 @@ A timeout is not proof that the write failed. If the server committed but the re
 
 ## Devices and events
 
-- **The Android APK only shows Recapito.** That is the [current starter build](android.md); it does not open a stream or receive notifications.
+- **The Android app does not show alerts.** Confirm the phone is [paired](android.md#pair-with-your-server), then check connection status and last contact. If messages are stored but do not alert, check the app's notification setting and the relevant [priority channel](android-core.md#local-store-and-notifications) in Android settings.
 - **A device API client cannot pair.** Request a new code through **Phones** if the old one expired or was already used. Check the URL the code carries and whether the client can reach it.
 - **An event stream opens but stalls behind a proxy.** Confirm the client uses [SSE](private-api.md#54-real-time-event-stream) on `/api/v1/events/stream`, not the planned WebSocket endpoint. Disable proxy buffering and compression for the stream, and make sure idle timeouts permit heartbeats, as the [reverse proxy files](reverse-proxy.md#pass-streams-through-as-they-come) do. Reconnect with the last cursor; if the API reports a gap, some history expired or was evicted.

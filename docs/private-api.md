@@ -1,6 +1,6 @@
 # Private API Specification
 
-This document describes the private API behind the admin web app and the available device endpoints. The [Android app](android.md) does not use the device endpoints yet. For the inbound notification formats, see [connect a sender](protocols.md).
+This document describes the private API used by the admin web app and the [Recapito Android app](android-core.md). For the inbound notification formats, see [connect a sender](protocols.md).
 
 ## 1. Hostnames, routing, and security boundaries
 
@@ -92,7 +92,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
       "latest_cursor": 42
     }
     ```
-  - `device_token` is returned once. The caller must store it securely; storage is not implemented in the starter Android app.
+  - `device_token` is returned once. The caller must store it securely. The [Android app encrypts it with an Android Keystore key](android-core.md#pairing).
 
 ### 5.2 Device identity and status
 
@@ -162,7 +162,7 @@ Recapito provides a persistent event stream for authenticated API clients:
     - `after_cursor` query parameter or standard `Last-Event-ID` header (containing the last processed `cursor`).
     - When `after_cursor` is supplied, the server replays retained messages with `cursor > after_cursor` in ascending order before switching to live delivery.
   - Frame types:
-    - `event: ready` — sent immediately after auth: `{"type":"ready","server_time":"...","latest_cursor":43,"gap_detected":false}`
+    - `event: ready` — sent immediately after auth: `{"type":"ready","server_time":"...","latest_cursor":43,"gap_detected":false,"heartbeat_seconds":25}`; `heartbeat_seconds` is the interval this server uses for heartbeats, so a client can size its silence timeout (clients of older servers get no such field)
     - `event: message` — `id: <cursor>`, data is the full `Message` JSON object.
     - `event: message_deleted` — `{"type":"message_deleted","id":"msg_01J...","cursor":43}` (or `{"type":"messages_cleared"}`).
     - `event: heartbeat` — sent every 25 seconds (configurable) to keep NAT/proxy connections alive: `{"type":"heartbeat","server_time":"..."}`.

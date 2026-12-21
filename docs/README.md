@@ -16,7 +16,7 @@ Recapito receives notifications from tools that can send to your URL, normalizes
 - [Reverse proxy](reverse-proxy.md): tested configurations for Caddy, nginx, Traefik and Pangolin, client addresses, streams, and proxy logs.
 - [Backup, restore, update, and rollback](backup.md): consistent database snapshots for Docker and systemd.
 - [Troubleshooting](troubleshooting.md): diagnose startup, HTTP errors, missing messages, and device problems.
-- [Android](android.md): build the starter app and check which mobile features are not wired up.
+- [Android](android.md): install the app, pair a phone, and receive notifications. See [Android core](android-core.md) for connection, storage, and test details.
 
 ## Protocol and contributor reference
 

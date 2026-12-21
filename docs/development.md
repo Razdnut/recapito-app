@@ -4,13 +4,13 @@
 | --- | --- |
 | `server/` | Go server, embedded web assets, SQLite store, receiver adapters, and replay tests. |
 | `web/` | React, TypeScript, and Vite admin application. |
-| `android/` | Kotlin and Jetpack Compose starter app. |
+| `android/` | Kotlin and Jetpack Compose notification app, plus [Android core checks](android-core.md#checks). |
 | `deploy/` | Compose, Caddy, nginx, Traefik, Pangolin, and systemd examples. |
 | `scripts/` | Sender recording, container and reverse proxy smoke journeys. |
 
 ## Prerequisites
 
-Use Go as specified in [`server/go.mod`](../server/go.mod), Node.js 24 and npm as in [CI](../.github/workflows/ci.yml), and [JDK 21 with Android SDK Platform 35](android.md#build-the-starter-apk) for Android. Docker with Buildx is only needed for building container images; the Docker daemon is also required for the sender journeys.
+Use Go as specified in [`server/go.mod`](../server/go.mod), Node.js 24 and npm as in [CI](../.github/workflows/ci.yml), and [JDK 21 with Android SDK Platform 35](android.md#build-a-debug-apk) for Android. Docker with Buildx is only needed for building container images; the Docker daemon is also required for the sender journeys.
 
 ```bash
 (cd web && npm ci)

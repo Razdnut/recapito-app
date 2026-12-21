@@ -18,7 +18,7 @@ Select **Send test message** and check **History** on the same page. This stores
 
 ## Manage device API clients
 
-On **Phones**, generate a pairing code to receive a QR code, server URL, and secret. Codes expire in ten minutes and can be used once. Pairing, listing, and revocation work for clients of the [device API](private-api.md#5-device-api). The [Android app](android.md) does not consume these codes yet.
+On **Phones**, select **Create pairing code** to get a QR code, server address, and one-time code. The code expires in ten minutes. [Pair the Android app](android.md#pair-with-your-server) by scanning the QR code or entering the address and code. Use **Phones** to list or revoke devices registered through the [device API](private-api.md#5-device-api).
 
 ## Settings and security
 

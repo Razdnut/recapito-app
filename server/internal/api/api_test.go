@@ -1038,3 +1038,26 @@ func TestStreamDeliversClearInOrder(t *testing.T) {
 		t.Fatalf("frames = %v", got)
 	}
 }
+
+// Intent: the phone derives its silence timeout from the server's heartbeat setting, so the ready frame
+// must carry the configured interval in whole seconds.
+func TestReadyFrameAdvertisesTheConfiguredHeartbeat(t *testing.T) {
+	e := newEnv(t, func(c *api.Config) { c.HeartbeatInterval = 90 * time.Second })
+	a := e.login()
+	_, dev := e.pairDevice(a, "Pixel")
+	ds, closeD, st := e.openStream(req{path: "/api/v1/events/stream", bearer: dev})
+	defer closeD()
+	if st != 200 {
+		t.Fatalf("device stream = %d", st)
+	}
+	ev, data, err := ds.frame()
+	if ev != "ready" || err != nil {
+		t.Fatalf("first frame = %q, %v", ev, err)
+	}
+	var ready struct {
+		HeartbeatSeconds int `json:"heartbeat_seconds"`
+	}
+	if err := json.Unmarshal([]byte(data), &ready); err != nil || ready.HeartbeatSeconds != 90 {
+		t.Fatalf("ready = %s, want heartbeat_seconds 90", data)
+	}
+}

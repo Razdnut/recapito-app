@@ -81,7 +81,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gap := hasAfter && after > 0 && after < oldest-1
-	ready := fmt.Sprintf(`{"type":"ready","server_time":%q,"latest_cursor":%d,"gap_detected":%t}`, s.now().Format(time.RFC3339), latest, gap)
+	ready := fmt.Sprintf(`{"type":"ready","server_time":%q,"latest_cursor":%d,"gap_detected":%t,"heartbeat_seconds":%d}`, s.now().Format(time.RFC3339), latest, gap, int(s.cfg.HeartbeatInterval/time.Second))
 	if !send(0, "ready", []byte(ready)) {
 		return
 	}

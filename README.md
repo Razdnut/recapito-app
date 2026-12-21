@@ -53,7 +53,7 @@ Once the health check returns `{"status":"ok"}`, open <http://127.0.0.1:8080> an
 | **Discord webhook** | Custom URL with text and a subset of embeds | Recorded sender tests with Kuma, Grafana, Home Assistant `rest_command`, and curl. No files, threads, or interactive components. |
 | **Slack webhook** | Custom URL with text, selected blocks, and legacy attachments | Recorded sender tests with the same tools. Unsupported blocks may fall back to text; no Slack account, OAuth, or interactive actions. |
 
-See the [versioned compatibility matrix](docs/compatibility-matrix.md) for what each sender test exercised. This is not a drop-in replacement for any of the upstream servers or official clients. The [Android app](docs/android.md) is a starter build, not a notification client yet.
+See the [versioned compatibility matrix](docs/compatibility-matrix.md) for what each sender test exercised. This is not a drop-in replacement for any of the upstream servers or official clients. The [Recapito Android app](docs/android.md#pair-with-your-server) pairs with your server and receives notifications from your integrations.
 
 ## Admin web app
 
@@ -67,11 +67,11 @@ The **Integrations** screen shows the last delivery time for each sender and let
 | --- | --- | --- |
 | [Install with Docker or systemd](docs/install.md) | [Back up, update, and restore](docs/backup.md) | [Private API and device endpoints](docs/private-api.md) |
 | [Connect a sender](docs/protocols.md) | [Secure your deployment](docs/security.md) | [Message model and priorities](docs/message-model.md) |
-| [Use the admin web app](docs/admin-webapp.md) | [Troubleshoot](docs/troubleshooting.md) | [Android build and current status](docs/android.md) |
-| [Run behind nginx, Traefik, Caddy or Pangolin](docs/reverse-proxy.md) | | |
+| [Use the admin web app](docs/admin-webapp.md) | [Troubleshoot](docs/troubleshooting.md) | [Install and pair the Android app](docs/android.md) |
+| [Run behind nginx, Traefik, Caddy or Pangolin](docs/reverse-proxy.md) | | [Android core: pairing, connection, store](docs/android-core.md) |
 
 Start with the [documentation index](docs/README.md) for the full guide, including [configuration](docs/server-core.md#configuration) and [contributor checks](docs/development.md).
 
 ## In italiano
 
-Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati, oppure usa nginx, Traefik o Pangolin come [reverse proxy](docs/reverse-proxy.md). L'app Android è ancora una base di sviluppo e non riceve notifiche.
+Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati, oppure usa nginx, Traefik o Pangolin come [reverse proxy](docs/reverse-proxy.md). [L'app Android di Recapito](docs/android.md#pair-with-your-server) si abbina al tuo server e riceve le notifiche delle tue integrazioni.

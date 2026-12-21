@@ -1,0 +1,210 @@
+package dev.recapito.app.net
+
+import dev.recapito.app.model.Message
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.IOException
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * How long a stream may stay silent before it is treated as dead. The server states its heartbeat
+ * interval in the ready frame; two missed beats plus a margin for slow networks is then dead. An older
+ * server that states nothing gets [fallbackMs].
+ */
+data class StreamTimeout(val fallbackMs: Long = 70_000, val marginMs: Long = 20_000) {
+    fun forHeartbeat(seconds: Int?): Long = if (seconds == null || seconds <= 0) fallbackMs else 2L * seconds * 1000L + marginMs
+}
+
+/** HTTP implementation of the private device API; the token is only ever sent as a Bearer header. */
+class HttpApi(
+    private val server: String,
+    private val deviceToken: String,
+    private val timeout: StreamTimeout = StreamTimeout(),
+) : RecapitoApi {
+
+    override suspend fun messagesAfter(cursor: Long): MessagePage = withContext(Dispatchers.IO) {
+        val c = open("/api/v1/messages?limit=200&after_cursor=$cursor", "GET", readTimeoutMs = 20_000)
+        try {
+            val body = readBody(c)
+            val o = JSONObject(body)
+            val arr = o.optJSONArray("messages")
+            val list = (0 until (arr?.length() ?: 0)).map { Message.fromJson(arr!!.getJSONObject(it)) }
+            MessagePage(list, o.optLong("next_cursor", cursor), o.optBoolean("has_more"), o.optBoolean("gap_detected"))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    override suspend fun stream(afterCursor: Long, onEvent: suspend (SseEvent) -> Unit) {
+        // No socket read timeout (0 = none): the silence limit depends on the heartbeat the server
+        // announces after the stream opens, which a timeout fixed at connect time cannot follow, and
+        // the watchdog below is the only authority on it.
+        val c = open("/api/v1/events/stream?after_cursor=$afterCursor", "GET", readTimeoutMs = 0, sse = true)
+        // The reader is not a child of this call: while the TCP connect is still pending nothing can
+        // close the socket (HttpURLConnection.disconnect() does nothing until it exists), so a
+        // cancelled call must be able to return without waiting out the connect timeout.
+        // The abandoned reader closes its connection as soon as the connect returns and delivers nothing.
+        val abandoned = AtomicBoolean(false)
+        val streaming = AtomicBoolean(false)
+        val allowedSilenceMs = AtomicLong(timeout.fallbackMs)
+        val lastActivity = AtomicLong(System.nanoTime())
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // The one expiry signal. disconnect() does nothing before the HTTP engine exists, so the watchdog
+        // never closes the socket itself: this call ends on the signal and its cleanup closes the transport.
+        val expired = CompletableDeferred<Unit>()
+        // Sleeps until the moment the limit would pass if nothing arrives, then looks again: activity
+        // only moves that moment later, so an idle healthy stream wakes this about once per limit.
+        // It is started again when the server announces a new limit, since the sleep was sized by the old one.
+        fun watch() = scope.launch {
+            while (true) {
+                val remainingMs = allowedSilenceMs.get() - (System.nanoTime() - lastActivity.get()) / 1_000_000
+                if (remainingMs < 0) {
+                    expired.complete(Unit)
+                    return@launch
+                }
+                delay(remainingMs + 1)
+            }
+        }
+        val watchdog = AtomicReference(watch())
+        val reader = scope.async {
+            try {
+                check(c.responseCode)
+                streaming.set(true)
+                lastActivity.set(System.nanoTime())
+                if (abandoned.get()) return@async
+                BufferedReader(InputStreamReader(c.inputStream, Charsets.UTF_8)).use { r ->
+                    val parser = SseParser()
+                    while (!abandoned.get()) {
+                        val line = r.readLine() ?: break
+                        if (abandoned.get()) break
+                        lastActivity.set(System.nanoTime())
+                        parser.feed(line)?.let {
+                            if (it.event == "ready") {
+                                allowedSilenceMs.set(timeout.forHeartbeat(runCatching { JSONObject(it.data).optInt("heartbeat_seconds") }.getOrNull()))
+                                watchdog.getAndSet(watch()).cancel()
+                            }
+                            onEvent(it)
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                // Closing the socket to cancel makes the blocked call fail; that is not an error.
+                if (!abandoned.get()) throw e
+            } finally {
+                watchdog.get().cancel()
+                // Whatever ended the reader (a refused response included), its connection is released.
+                c.disconnect()
+            }
+        }
+        try {
+            val timedOut = select<Boolean> {
+                reader.onAwait { false }
+                expired.onAwait { true }
+            }
+            if (timedOut) throw SocketTimeoutException("The server sent nothing for ${allowedSilenceMs.get() / 1000} s")
+        } finally {
+            abandoned.set(true)
+            reader.cancel()
+            watchdog.get().cancel()
+            // A blocking read ignores coroutine cancellation, so the socket is closed here, repeatedly
+            // until the reader has ended or is known to be still connecting (and so cannot deliver):
+            // whichever moment the cancellation arrived, nothing is delivered after this returns.
+            withContext(NonCancellable) {
+                while (!reader.isCompleted) {
+                    c.disconnect()
+                    if (!streaming.get() && connectPending(reader)) break
+                    delay(25)
+                }
+            }
+        }
+    }
+
+    private suspend fun connectPending(reader: kotlinx.coroutines.Deferred<Unit>): Boolean {
+        // Give a connection that is already past connect a moment to be closed and unwind first.
+        delay(100)
+        return !reader.isCompleted
+    }
+
+    override suspend fun unregister() {
+        withContext(Dispatchers.IO) {
+            val c = open("/api/v1/device/me", "DELETE", readTimeoutMs = 10_000)
+            try {
+                check(c.responseCode)
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+
+    private fun open(path: String, method: String, readTimeoutMs: Int, sse: Boolean = false): HttpURLConnection {
+        val c = URL(server + path).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 10_000
+        c.readTimeout = readTimeoutMs
+        c.setRequestProperty("Authorization", "Bearer $deviceToken")
+        c.setRequestProperty("Accept", if (sse) "text/event-stream" else "application/json")
+        if (sse) c.setRequestProperty("Cache-Control", "no-cache")
+        return c
+    }
+
+    private fun check(code: Int) {
+        if (code == 401 || code == 403) throw UnauthorizedException()
+        if (code !in 200..299) throw ApiException(code, "Server answered $code")
+    }
+
+    private fun readBody(c: HttpURLConnection): String {
+        check(c.responseCode)
+        return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
+    companion object {
+
+        /** Exchanges a one-time pairing token for a device credential. */
+        suspend fun pair(server: String, pairingToken: String, deviceName: String): PairResult =
+            withContext(Dispatchers.IO) {
+                val c = URL("$server/api/v1/devices/pair").openConnection() as HttpURLConnection
+                try {
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 10_000
+                    c.readTimeout = 15_000
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    val req = JSONObject()
+                        .put("pairing_token", pairingToken)
+                        .put("device_name", deviceName)
+                        .put("platform", "android")
+                    c.outputStream.use { it.write(req.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = c.responseCode
+                    if (code == 401 || code == 403 || code == 404) {
+                        throw UnauthorizedException()
+                    }
+                    if (code == 400) throw ApiException(code, "The server refused the device name.")
+                    if (code != 201) throw ApiException(code, "Server answered $code")
+                    val o = JSONObject(c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                    PairResult(
+                        deviceId = o.getJSONObject("device").getString("id"),
+                        deviceToken = o.getString("device_token"),
+                        latestCursor = o.optLong("latest_cursor", 0),
+                    )
+                } finally {
+                    c.disconnect()
+                }
+            }
+    }
+}

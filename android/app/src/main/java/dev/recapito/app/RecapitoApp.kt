@@ -1,0 +1,214 @@
+package dev.recapito.app
+
+import android.app.Application
+import dev.recapito.app.data.CredentialVault
+import dev.recapito.app.data.DurableFlag
+import dev.recapito.app.data.PendingCleanup
+import dev.recapito.app.data.Teardown
+import dev.recapito.app.data.MessageStore
+import dev.recapito.app.data.SqlMessageStore
+import dev.recapito.app.data.Credentials
+import dev.recapito.app.data.VaultUnavailableException
+import dev.recapito.app.net.Backoff
+import dev.recapito.app.net.HttpApi
+import dev.recapito.app.notify.Notifications
+import dev.recapito.app.sync.ConnectionLoop
+import dev.recapito.app.sync.ConnectionService
+import dev.recapito.app.ui.PairOutcome
+import dev.recapito.app.ui.PairingState
+import dev.recapito.app.ui.pairDevice
+import dev.recapito.app.sync.ConnectionState
+import dev.recapito.app.sync.ConnectionStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/** Process-wide holders shared by the activity and the foreground service. */
+class RecapitoApp : Application() {
+    val vault by lazy { CredentialVault(this) }
+    val store: MessageStore by lazy { SqlMessageStore(this) }
+    val notifications by lazy { Notifications(this) }
+    val status = MutableStateFlow(ConnectionStatus())
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var connection: Job? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.createChannels()
+    }
+
+    private var tearingDown = false
+
+    /** The one-time pairing token being typed or scanned; kept in memory only, never in saved instance state. */
+    val tokenDraft = MutableStateFlow("")
+
+    /** Result of the pairing exchange, which lives here so that leaving or recreating the screen cannot lose it. */
+    val pairing = MutableStateFlow<PairingState>(PairingState.Idle)
+    private var pairingJob: Job? = null
+
+    /**
+     * Runs the pairing exchange in the process, not in the screen: the server spends the token as soon as
+     * it answers, so an answer that arrived while the screen was gone must still be stored. When the
+     * phone is paired, the connection starts as a foreground service if Android allows that from the
+     * current state, and otherwise runs in the process until the app is next opened.
+     */
+    @Synchronized
+    fun startPairing(serverInput: String, token: String, deviceName: String) {
+        if (tearingDown || pairingJob?.isActive == true) return
+        pairing.value = PairingState.Pairing
+        pairingJob = scope.launch {
+            when (val r = pairDevice(this@RecapitoApp, serverInput, token, deviceName)) {
+                PairOutcome.Paired -> {
+                    status.value = ConnectionStatus()
+                    pairing.value = PairingState.Idle
+                    tokenDraft.value = ""
+                    ensureConnection()
+                }
+                is PairOutcome.Failed -> pairing.value = PairingState.Failed(r.message)
+            }
+        }
+    }
+
+    /** Starts the foreground service; if Android refuses (app in the background), keeps the connection in the process. */
+    fun ensureConnection() {
+        if (!ConnectionService.start(this)) startConnection()
+    }
+
+    /**
+     * Starts the connection unless one is running, and returns its job; returns null while
+     * [unpair] runs, because the stored credential must not be usable then. There is exactly one
+     * connection job, owned here, so that [unpair] can wait for it to end before it clears the
+     * store the connection writes to.
+     */
+    @Synchronized
+    fun startConnection(): Job? {
+        if (tearingDown) return null
+        connection?.takeIf { it.isActive }?.let { return it }
+        return scope.launch { runConnection() }.also { connection = it }
+    }
+
+    /** Set when the last unpair could not remove the credential from the phone; cleared by the next attempt. */
+    val unpairFailure = MutableStateFlow<String?>(null)
+
+    private val stateFile by lazy { getSharedPreferences("recapito_state", MODE_PRIVATE) }
+
+    /** Old messages may remain after an unpair; recorded on disk so a restart still offers [retryCleanup]. */
+    val cleanup by lazy {
+        PendingCleanup(
+            object : DurableFlag {
+                override fun recorded() = stateFile.getBoolean("cleanup_pending", false)
+                override fun get() = recorded() && !vault.hasCredentials()
+                override fun set(value: Boolean) {
+                    if (!stateFile.edit().putBoolean("cleanup_pending", value).commit()) throw IOException("Could not save the cleanup state")
+                }
+            },
+            { store.reset(0) },
+            { notifications.cancelMessages() },
+        )
+    }
+    val cleanupPending get() = cleanup.pending
+
+    private val teardown by lazy {
+        Teardown(
+            cleanup,
+            pairingActive = { pairingJob?.isActive == true },
+            hasCredentials = { vault.hasCredentials() },
+            endConnection = {
+                ConnectionService.stop(this)
+                val job = synchronized(this) { connection.also { connection = null } }
+                job?.cancelAndJoin()
+                status.value = ConnectionStatus()
+            },
+            unregister = {
+                val c = runCatching { vault.load() }.getOrNull()
+                if (c != null) HttpApi(c.serverUrl, c.deviceToken).unregister()
+            },
+            clearCredential = { vault.clear() },
+        )
+    }
+
+    /** Removes the old pairing's local messages after an unpair whose reset failed or was cut short; never touches the credential. */
+    fun retryCleanup() {
+        synchronized(this) {
+            if (tearingDown || pairingJob?.isActive == true || vault.hasCredentials() || !cleanup.pending.value) return
+            tearingDown = true
+        }
+        scope.launch {
+            try {
+                teardown.retry()
+            } finally {
+                synchronized(this@RecapitoApp) { tearingDown = false }
+            }
+        }
+    }
+
+    /**
+     * Unpairs in the process, not in the screen that asked, so closing the screen cannot leave it half
+     * done and a second request while one runs is ignored. [Teardown] fixes the order: the need for
+     * cleanup is recorded before anything ends, then the connection, the server's record, the credential
+     * and finally the rows.
+     */
+    fun unpair() {
+        synchronized(this) {
+            if (tearingDown) return
+            tearingDown = true
+        }
+        unpairFailure.value = null
+        scope.launch {
+            try {
+                // A failed cleanup is not an unpair failure: the credential is gone and the pair screen
+                // says the old messages remain and offers another try.
+                if (teardown.unpair() == Teardown.Outcome.Failed) {
+                    unpairFailure.value = "Could not remove the pairing from this phone. Try again."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                unpairFailure.value = "Could not remove the pairing from this phone. Try again."
+            } finally {
+                synchronized(this@RecapitoApp) { tearingDown = false }
+            }
+            if (vault.hasCredentials()) ensureConnection()
+        }
+    }
+
+    private suspend fun runConnection() {
+        val creds = loadCredentials() ?: return
+        ConnectionLoop(HttpApi(creds.serverUrl, creds.deviceToken), store, notifications, status).run()
+        if (status.value.state == ConnectionState.Revoked) {
+            // The server rejected this credential for good; keeping it would make every launch and
+            // every boot retry it.
+            runCatching { vault.clear() }
+            runCatching { notifications.cancelMessages() }
+            notifications.postRevoked()
+        }
+    }
+
+    // A Keystore error that may pass (for example during boot or right after an update) must not
+    // cost the user their pairing, so the credential is kept and loading is retried.
+    private suspend fun loadCredentials(): Credentials? {
+        val backoff = Backoff()
+        while (true) {
+            try {
+                return vault.load()
+            } catch (e: VaultUnavailableException) {
+                val wait = backoff.next()
+                status.update {
+                    it.copy(state = ConnectionState.Reconnecting(backoff.attempts, System.currentTimeMillis() + wait, "Credential store unavailable"))
+                }
+                delay(wait)
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+}
