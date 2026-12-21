@@ -43,6 +43,7 @@ type Config struct {
 	HeartbeatInterval   time.Duration
 	SessionTTL          time.Duration
 	PairingTTL          time.Duration
+	Web                 http.Handler // serves the admin web application for every other GET; nil serves none
 	Logger              *slog.Logger
 	Now                 func() time.Time
 }
@@ -158,6 +159,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/admin/messages", s.handleClearMessages)
 	mux.HandleFunc("GET /api/v1/admin/settings", s.handleGetSettings)
 	mux.HandleFunc("PATCH /api/v1/admin/settings", s.handleUpdateSettings)
+
+	if s.cfg.Web != nil {
+		mux.Handle("GET /", s.cfg.Web)
+	}
 
 	return s.middleware(mux)
 }

@@ -1,8 +1,74 @@
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "./api";
+import { Devices } from "./Devices";
+import { IntegrationDetail } from "./IntegrationDetail";
+import { Integrations } from "./Integrations";
+import { Login } from "./Login";
+
+function useHash(): [string, (h: string) => void] {
+  const [hash, setHash] = useState(() => window.location.hash.replace(/^#/, "") || "/");
+  useEffect(() => {
+    const on = () => setHash(window.location.hash.replace(/^#/, "") || "/");
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return [hash, (h) => (window.location.hash = h)];
+}
+
 export function App() {
+  const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [hash, go] = useHash();
+
+  useEffect(() => {
+    api
+      .session()
+      .then((s) => setUser(s.admin.username))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 429) setUser(null);
+        else setUser(null);
+      });
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.logout();
+    } finally {
+      setUser(null);
+      go("/");
+    }
+  }, [go]);
+
+  if (user === undefined) return <p className="center">Loading…</p>;
+  if (user === null) return <Login onSignedIn={setUser} />;
+
+  const integrationId = /^\/integrations\/(.+)$/.exec(hash)?.[1];
+  const onPhones = hash === "/phones";
   return (
-    <main>
-      <h1>Recapito</h1>
-      <p>Admin web application scaffold. Full screens land in Piece 5.</p>
-    </main>
+    <>
+      <header className="top">
+        <strong>Recapito</strong>
+        <nav aria-label="Main">
+          <a href="#/" aria-current={!onPhones ? "page" : undefined}>
+            Integrations
+          </a>
+          <a href="#/phones" aria-current={onPhones ? "page" : undefined}>
+            Phones
+          </a>
+        </nav>
+        <span className="who">{user}</span>
+        <button type="button" className="secondary" onClick={signOut}>
+          Sign out
+        </button>
+      </header>
+      <main>
+        {onPhones ? (
+          <Devices />
+        ) : integrationId ? (
+          <IntegrationDetail key={integrationId} id={decodeURIComponent(integrationId)} onGone={() => go("/")} />
+        ) : (
+          <Integrations />
+        )}
+      </main>
+    </>
   );
 }

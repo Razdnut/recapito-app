@@ -1,0 +1,131 @@
+export interface Integration {
+  id: string;
+  name: string;
+  protocol: Protocol;
+  topic?: string;
+  enabled: boolean;
+  credential_hint: string;
+  created_at: string;
+  rotated_at?: string;
+  last_received_at?: string;
+}
+
+export type Protocol = "ntfy" | "gotify" | "discord" | "slack";
+
+export interface CredentialResult {
+  integration: Integration;
+  credential: string;
+  ingest_url: string;
+  example: string;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  platform: string;
+  created_at: string;
+  last_seen_at: string;
+  connected: boolean;
+}
+
+export interface PairingToken {
+  server_url: string;
+  pairing_token: string;
+  expires_at: string;
+  qr_payload: string;
+}
+
+export interface Message {
+  id: string;
+  cursor: number;
+  source: { integration_id: string; protocol: string; name: string; topic?: string };
+  received_at: string;
+  title?: string;
+  text: string;
+  priority: { original?: { scale: string; value: number }; mapped: string };
+  metadata?: { tags?: string[]; click_url?: string };
+}
+
+export interface Settings {
+  retention_hours: number;
+  max_storage_bytes: number;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+// The CSRF token comes with the session and is kept only in memory; the
+// cookie alone never authorizes a change.
+let csrf = "";
+export function setCsrf(token: string) {
+  csrf = token;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = csrf;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network", "The server could not be reached.");
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = data?.error;
+    throw new ApiError(res.status, e?.code ?? "error", e?.message ?? `Request failed (${res.status}).`);
+  }
+  return data as T;
+}
+
+interface SessionInfo {
+  admin: { username: string };
+  csrf_token: string;
+}
+
+export const api = {
+  async session(): Promise<SessionInfo> {
+    const s = await call<SessionInfo>("GET", "/api/v1/admin/session");
+    setCsrf(s.csrf_token);
+    return s;
+  },
+  async login(username: string, password: string): Promise<SessionInfo> {
+    const s = await call<SessionInfo>("POST", "/api/v1/admin/login", { username, password });
+    setCsrf(s.csrf_token);
+    return s;
+  },
+  logout: () => call<void>("POST", "/api/v1/admin/logout"),
+  integrations: () => call<{ integrations: Integration[] }>("GET", "/api/v1/admin/integrations"),
+  integration: (id: string) => call<{ integration: Integration }>("GET", `/api/v1/admin/integrations/${encodeURIComponent(id)}`),
+  createIntegration: (name: string, protocol: Protocol, topic: string) =>
+    call<CredentialResult>("POST", "/api/v1/admin/integrations", { name, protocol, topic: topic || undefined }),
+  setEnabled: (id: string, enabled: boolean) =>
+    call<{ integration: Integration }>("PATCH", `/api/v1/admin/integrations/${encodeURIComponent(id)}`, { enabled }),
+  rotate: (id: string) => call<CredentialResult>("POST", `/api/v1/admin/integrations/${encodeURIComponent(id)}/rotate`),
+  remove: (id: string) => call<void>("DELETE", `/api/v1/admin/integrations/${encodeURIComponent(id)}`),
+  test: (id: string) => call<{ id: string; cursor: number }>("POST", `/api/v1/admin/integrations/${encodeURIComponent(id)}/test`),
+  messages: (integrationId: string, limit = 50) =>
+    call<{ messages: Message[]; has_more: boolean }>(
+      "GET",
+      `/api/v1/messages?integration_id=${encodeURIComponent(integrationId)}&before_cursor=${Number.MAX_SAFE_INTEGER}&limit=${limit}`,
+    ),
+  deleteMessage: (id: string) => call<void>("DELETE", `/api/v1/admin/messages/${encodeURIComponent(id)}`),
+  devices: () => call<{ devices: Device[] }>("GET", "/api/v1/admin/devices"),
+  pairingToken: () => call<PairingToken>("POST", "/api/v1/admin/devices/pairing-token"),
+  revokeDevice: (id: string) => call<void>("DELETE", `/api/v1/admin/devices/${encodeURIComponent(id)}`),
+  settings: () => call<Settings>("GET", "/api/v1/admin/settings"),
+};

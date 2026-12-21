@@ -1,0 +1,116 @@
+import type { Protocol } from "./api";
+
+export interface ProtocolInfo {
+  id: Protocol;
+  label: string;
+  summary: string;
+  endpoint: string;
+  auth: string;
+  fields: { name: string; note: string }[];
+  unsupported: string;
+  needsTopic: boolean;
+}
+
+// Fields and limits mirror docs/compatibility-matrix.md, the v1 target for
+// each receiver. The server's interim endpoint is what works today; see
+// interimExample.
+export const PROTOCOLS: ProtocolInfo[] = [
+  {
+    id: "ntfy",
+    label: "ntfy",
+    summary: "Publish to a topic with POST or PUT, as ntfy clients and senders do.",
+    endpoint: "POST or PUT {server}/{topic}",
+    auth: "Authorization: Bearer <credential> (Basic also accepted)",
+    fields: [
+      { name: "body", note: "The message text." },
+      { name: "Title / X-Title / T", note: "Notification title." },
+      { name: "Priority / X-Priority / P", note: "1 to 5, or min, low, default, high, urgent." },
+      { name: "Tags / X-Tags / Ta", note: "Comma-separated tags." },
+      { name: "Click / X-Click", note: "A link, shown as text." },
+    ],
+    unsupported: "Attachments, delayed delivery, actions, email and call options, and Markdown are rejected with an error.",
+    needsTopic: true,
+  },
+  {
+    id: "gotify",
+    label: "Gotify",
+    summary: "Send to POST /message with an application token, as Gotify senders do.",
+    endpoint: "POST {server}/message",
+    auth: "X-Gotify-Key header, token query parameter, or Authorization: Bearer <credential>",
+    fields: [
+      { name: "message", note: "Required. The message text." },
+      { name: "title", note: "Notification title." },
+      { name: "priority", note: "0 to 10; the original value is kept and mapped to five levels." },
+    ],
+    unsupported: "extras, images and Gotify's own management API are not supported.",
+    needsTopic: false,
+  },
+  {
+    id: "discord",
+    label: "Discord format",
+    summary: "Accepts part of the Discord webhook format. It does not talk to Discord.",
+    endpoint: "POST {server}/hooks/discord/{credential}",
+    auth: "The credential is the last part of the address.",
+    fields: [
+      { name: "content", note: "Message text, up to 2,000 characters." },
+      { name: "embeds", note: "title, description, url, color and fields." },
+      { name: "payload_json", note: "For multipart bodies." },
+      { name: "?wait=true", note: "Answers 200 with a message id instead of 204." },
+    ],
+    unsupported: "Files, components, polls and threads are listed as unsupported in the answer.",
+    needsTopic: false,
+  },
+  {
+    id: "slack",
+    label: "Slack format",
+    summary: "Accepts part of the Slack incoming webhook format. It does not talk to Slack.",
+    endpoint: "POST {server}/hooks/slack/{credential}",
+    auth: "The credential is the last part of the address.",
+    fields: [
+      { name: "text", note: "Message text." },
+      { name: "blocks", note: "header, section, context and divider; other blocks get a readable fallback." },
+    ],
+    unsupported: "Interactive actions, modals and file uploads are not supported. Errors use Slack's plain-text words.",
+    needsTopic: false,
+  },
+];
+
+export function protocolInfo(id: string): ProtocolInfo | undefined {
+  return PROTOCOLS.find((p) => p.id === id);
+}
+
+/** The address a sender uses, with the credential only when it is known. */
+export function endpointFor(p: Protocol, server: string, credential: string | undefined, topic?: string): string {
+  const cred = credential ?? "<credential>";
+  switch (p) {
+    case "ntfy":
+      return `${server}/${topic || "<topic>"}`;
+    case "gotify":
+      return `${server}/message`;
+    case "discord":
+      return `${server}/hooks/discord/${cred}`;
+    case "slack":
+      return `${server}/hooks/slack/${cred}`;
+  }
+}
+
+/** One curl line per protocol, written with the exact fields the receiver reads. */
+export function exampleFor(p: Protocol, server: string, credential: string | undefined, topic?: string): string {
+  const cred = credential ?? "<credential>";
+  const url = endpointFor(p, server, credential, topic);
+  switch (p) {
+    case "ntfy":
+      return `curl -H 'Authorization: Bearer ${cred}' -H 'Title: Backup finished' -H 'Priority: high' -d 'Nightly backup completed' ${url}`;
+    case "gotify":
+      return `curl -H 'X-Gotify-Key: ${cred}' -H 'Content-Type: application/json' -d '{"title":"Backup finished","message":"Nightly backup completed","priority":7}' ${url}`;
+    case "discord":
+      return `curl -H 'Content-Type: application/json' -d '{"content":"Nightly backup completed"}' ${url}`;
+    case "slack":
+      return `curl -H 'Content-Type: application/json' -d '{"text":"Nightly backup completed"}' ${url}`;
+  }
+}
+
+/** Works on every server version: the shared endpoint that stores a message today. */
+export function interimExample(server: string, credential: string | undefined): string {
+  return `curl -H 'Authorization: Bearer ${credential ?? "<credential>"}' -H 'Content-Type: application/json' -d '{"title":"Hello","text":"It works"}' ${server}/api/v1/ingest`;
+}

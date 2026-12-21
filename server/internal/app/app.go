@@ -19,6 +19,7 @@ import (
 	"recapito/server/internal/limit"
 	"recapito/server/internal/secret"
 	"recapito/server/internal/store"
+	"recapito/server/internal/webui"
 )
 
 // Config is the server's process configuration, read from RECAPITO_* variables.
@@ -145,6 +146,7 @@ func serve(ctx context.Context, cfg Config, logger *slog.Logger, stdout io.Write
 	}
 	defer st.Close()
 	cfg.API.Logger = logger
+	cfg.API.Web = webui.Handler(webui.Built())
 	h := hub.New()
 	srv, err := api.New(st, h, cfg.API)
 	if err != nil {

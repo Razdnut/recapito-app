@@ -28,6 +28,7 @@ Or run each component individually:
 ## Documentation
 
 - [Server core: running, configuration, credentials](docs/server-core.md)
+- [Admin web application: build, screens, security](docs/admin-webapp.md)
 - [Message model and priority table](docs/message-model.md)
 - [ntfy and Gotify receivers](docs/receivers-ntfy-gotify.md)
 - [Private API specification](docs/private-api.md)
