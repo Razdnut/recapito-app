@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api";
+import { Brand } from "./Brand";
 import { Devices } from "./Devices";
 import { IntegrationDetail } from "./IntegrationDetail";
 import { Integrations } from "./Integrations";
@@ -46,7 +47,9 @@ export function App() {
   return (
     <>
       <header className="top">
-        <strong>Recapito</strong>
+        <strong>
+          <Brand />
+        </strong>
         <nav aria-label="Main">
           <a href="#/" aria-current={!onPhones ? "page" : undefined}>
             Integrations

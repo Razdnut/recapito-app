@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "./api";
+import { Brand } from "./Brand";
 import { errorText } from "./ui";
 
 export function Login({ onSignedIn }: { onSignedIn: (username: string) => void }) {
@@ -25,7 +26,9 @@ export function Login({ onSignedIn }: { onSignedIn: (username: string) => void }
 
   return (
     <main className="narrow">
-      <h1>Recapito</h1>
+      <h1>
+        <Brand />
+      </h1>
       <form onSubmit={submit} className="card">
         <h2>Sign in</h2>
         <label>

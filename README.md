@@ -36,6 +36,7 @@ Or run each component individually:
 - [Private API specification](docs/private-api.md)
 - [Compatibility matrix](docs/compatibility-matrix.md)
 - [Edge-case list](docs/edge-cases.md)
+- [Brand: logo, app icon and colours](docs/brand/README.md)
 - [Recorded fixtures](server/testdata/fixtures/README.md)
 
 Sender tests that run Uptime Kuma, Grafana, Home Assistant and curl from Docker: `scripts/e2e-senders.sh` (needs Docker; not part of `make check`).

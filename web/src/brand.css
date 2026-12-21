@@ -1,0 +1,10 @@
+/* The mark is cap height plus its double rule (129/100 of it). Georgia's cap height is
+   0.69em, so 0.89em tall and lowered 0.2em puts the R on the text baseline with the
+   rules hanging below it, as in docs/brand/recapito-logo.svg. */
+.brand-mark {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.89em;
+  vertical-align: -0.2em;
+  margin-right: 0.28em;
+}
