@@ -128,4 +128,5 @@ export const api = {
   pairingToken: () => call<PairingToken>("POST", "/api/v1/admin/devices/pairing-token"),
   revokeDevice: (id: string) => call<void>("DELETE", `/api/v1/admin/devices/${encodeURIComponent(id)}`),
   settings: () => call<Settings>("GET", "/api/v1/admin/settings"),
+  updateSettings: (change: Partial<Settings>) => call<Settings>("PATCH", "/api/v1/admin/settings", change),
 };

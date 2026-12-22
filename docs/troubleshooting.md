@@ -29,7 +29,7 @@ To reset a lost password on Compose, use the same Bash `read -s` and pipe as in 
 | `413` | Send a smaller payload. Text is limited to 64 KiB by default and attached files, which are discarded, to 25 MiB; a proxy may impose a lower limit. |
 | `429` | Honor `Retry-After`, then retry with backoff. Check sender frequency and concurrent streams. If every client is limited at once behind a proxy, Recapito sees only the proxy's address: set [`RECAPITO_TRUSTED_PROXIES`](reverse-proxy.md#let-recapito-see-each-clients-address). |
 | `503` | Honor `Retry-After` where present. Check disk space, write permissions, and storage errors in the server logs before retrying. |
-| Success but no message in the UI | Confirm the integration and server you checked match the request. History refreshes every five seconds; retention, a storage cap, or a manual delete may remove older messages. |
+| Success but no message in the UI | Confirm the integration and server you checked match the request. History refreshes every five seconds; the limits on the **Settings** page, or a manual delete, may remove older messages. |
 
 A timeout is not proof that the write failed. If the server committed but the reply was lost, retrying may create a duplicate. Consult the sender's own retry behavior and the [compatibility matrix](compatibility-matrix.md).
 

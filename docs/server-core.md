@@ -47,7 +47,9 @@ Rate budgets are independent and answer `429` with `Retry-After` once exceeded. 
 
 ### Retention and storage
 
-Use `GET /api/v1/admin/settings` to read the policy and `PATCH /api/v1/admin/settings` to change it, authenticated as an admin with a CSRF token for the mutation. The JSON fields are `retention_hours` (default `12`, allowed `1`–`8760`) and `max_storage_bytes` (default `268435456`, minimum `1048576`). These settings live in SQLite, not in the environment. The patch can update either or both fields and applies the policy and prunes in one transaction. Pruning also runs at startup and every minute; the storage limit is applied on every insert without evicting the message just stored. The limit counts retained JSON records, not the entire SQLite file and its indexes, free pages, or sidecars. Leave spare disk space.
+Messages are kept for 7 days, up to 256 MiB, unless you choose otherwise on the **Settings** page of the admin web app. Version 0.1.0 kept them for 12 hours: after an update the new default applies, unless you had set a duration yourself.
+
+In the API, use `GET /api/v1/admin/settings` to read the policy and `PATCH /api/v1/admin/settings` to change it, authenticated as an admin with a CSRF token for the mutation. The JSON fields are `retention_hours` (default `168`, allowed `1`–`8760`) and `max_storage_bytes` (default `268435456`, minimum `1048576`). These settings live in SQLite, not in the environment. The patch can update either or both fields and applies the policy and prunes in one transaction. Pruning also runs at startup and every minute; the storage limit is applied on every insert without evicting the message just stored. The limit counts retained JSON records, not the entire SQLite file and its indexes, free pages, or sidecars. Leave spare disk space.
 
 If SQLite cannot take a write (disk full, read-only, locked past the timeout), source and admin writes answer `503` with `Retry-After` and nothing is stored, so senders retry. While another process holds the lock or the volume is full, `/healthz` also answers `503` with `{"status":"degraded"}`; see the [health endpoint](private-api.md#4-health-endpoint).
 

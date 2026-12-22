@@ -57,7 +57,7 @@ jobs:
       - name: Size, user, licenses, start and health check
         run: scripts/release-check/image.sh recapito:verify ${{ matrix.platform }}
       - name: Fixable high and critical findings in the operating system packages
-        uses: aquasecurity/trivy-action@v0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.76.2
           image-ref: recapito:verify

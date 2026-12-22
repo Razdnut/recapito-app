@@ -22,7 +22,7 @@ type Settings struct {
 
 // Defaults and bounds for Settings.
 const (
-	DefaultRetentionHours  = 12
+	DefaultRetentionHours  = 24 * 7
 	MaxRetentionHours      = 24 * 365
 	DefaultMaxStorageBytes = 256 << 20
 	MinMaxStorageBytes     = 1 << 20

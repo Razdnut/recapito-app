@@ -63,7 +63,7 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
 15. **At-least-once delivery and deduplication**:
     - Network drops right after server writes an SSE/WebSocket frame can cause the client to reconnect with the previous `after_cursor` and receive the same message again. Clients must deduplicate strictly by `message.id`.
 16. **Cursor gap after retention expiry**:
-    - If a phone was offline longer than the retention window (default 12 h) or the space limit evicted older messages, `after_cursor` will point before `oldest_available_cursor`. The server must return `gap_detected: true` and all remaining messages rather than failing with `400`.
+    - If a phone was offline longer than the retention window (default 7 days) or the space limit evicted older messages, `after_cursor` will point before `oldest_available_cursor`. The server must return `gap_detected: true` and all remaining messages rather than failing with `400`.
 17. **Slow or stalled stream consumers**:
     - A stalled SSE/WebSocket client must not block message persistence or delivery to other connected devices; bounded per-client send buffers drop/disconnect the stalled client, which reconnects and catches up by cursor.
 18. **Single-host reserved paths**:
