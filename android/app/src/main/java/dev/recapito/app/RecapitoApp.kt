@@ -1,6 +1,7 @@
 package dev.recapito.app
 
 import android.app.Application
+import dev.recapito.app.data.AppSettings
 import dev.recapito.app.data.CredentialVault
 import dev.recapito.app.data.DurableFlag
 import dev.recapito.app.data.PendingCleanup
@@ -35,7 +36,8 @@ import java.io.IOException
 class RecapitoApp : Application() {
     val vault by lazy { CredentialVault(this) }
     val store: MessageStore by lazy { SqlMessageStore(this) }
-    val notifications by lazy { Notifications(this) }
+    val settings by lazy { AppSettings(this) }
+    val notifications by lazy { Notifications(this) { settings.hideNotificationText.value } }
     val status = MutableStateFlow(ConnectionStatus())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

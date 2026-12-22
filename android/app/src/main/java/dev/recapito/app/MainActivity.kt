@@ -8,6 +8,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.runtime.saveable.listSaver
+import dev.recapito.app.ui.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -189,65 +194,30 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun StatusScreen() {
-        val status by app.status.collectAsState()
-        val scope = rememberCoroutineScope()
         val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canPost = app.notifications.canPost() }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             if (Build.VERSION.SDK_INT >= 33 && !app.notifications.canPost()) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val version by app.store.version.collectAsState()
-        val recent = remember(version) { app.store.recent(20) }
-        val total = remember(version) { app.store.count() }
-        val fmt = remember { DateFormat.getTimeInstance(DateFormat.MEDIUM) }
-        val today = LocalDate.now()
-        val byDay = remember(recent) { recent.groupBy { dayOf(it) } }
-        val lastContact = if (status.lastContactMillis == 0L) "Last contact: never" else "Last contact: ${fmt.format(Date(status.lastContactMillis))}"
-        Column(Modifier.fillMaxSize()) {
-            TopBar(connection = {
-                ConnectionLine(status.state, Notifications.describe(status.state), lastContact,
-                    Modifier.testTag("connection_state"), Modifier.testTag("last_contact"))
-            })
-            Column(Modifier.weight(1f).padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                Spacer(Modifier.height(Spacing.xs))
-                if (status.gapDetected) NoticeBlock("Some older notifications expired before this phone could fetch them.", NoticeTone.Warn,
-                    textModifier = Modifier.testTag("gap_notice"))
-                if (!canPost) {
-                    NoticeBlock("Notifications are off, so new messages will not alert you.", NoticeTone.Warn,
-                        textModifier = Modifier.testTag("permission_warning")) {
-                        SecondaryButton("Allow notifications", {
-                            if (Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
-                                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                        })
-                    }
-                }
-                if (status.state == dev.recapito.app.sync.ConnectionState.Revoked) {
-                    NoticeBlock("The server no longer accepts this phone. Pair it again.", NoticeTone.Danger)
-                }
-                Text("Stored messages: $total", style = monoStyle(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("stored_count"))
-                LazyColumn(Modifier.weight(1f).testTag("recent_list")) {
-                    if (recent.isEmpty()) item {
-                        Column(Modifier.padding(vertical = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                            Text("Nothing received yet.", style = MaterialTheme.typography.titleMedium)
-                            Text("Open an integration in the admin page and choose Send test message.",
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    byDay.forEach { (day, messages) ->
-                        item(key = "day-${day ?: "none"}") { DayHeader(dayLabel(day, today)) }
-                        items(messages, key = { it.id }) { m -> MessageRow(m) }
-                    }
-                }
-                val unpairFailure by app.unpairFailure.collectAsState()
-                unpairFailure?.let { NoticeBlock(it, NoticeTone.Danger, textModifier = Modifier.testTag("unpair_error")) }
-                SecondaryButton(
-                    if (status.state == dev.recapito.app.sync.ConnectionState.Revoked) "Pair again" else "Unpair this phone",
-                    { app.unpair() },
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Spacing.m).testTag("unpair_button"),
-                    destructive = true,
-                )
-            }
+        val allow = {
+            if (Build.VERSION.SDK_INT >= 33 && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else openNotificationSettings()
+        }
+        // Back stack as plain strings so it survives rotation: "messages", "search", "phone", "message:<id>".
+        val stack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+            mutableStateListOf("messages")
+        }
+        val route = stack.last()
+        val back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+        BackHandler(enabled = stack.size > 1) { back() }
+        when {
+            route == "search" -> SearchScreen(app, { back() }) { stack.add("message:$it") }
+            route == "phone" -> PhoneScreen(app, canPost, { back() }, ::openNotificationSettings)
+            route.startsWith("message:") -> DetailScreen(app, route.removePrefix("message:")) { back() }
+            else -> MessagesScreen(app, canPost, allow, { stack.add("search") }, { stack.add("phone") }) { stack.add("message:$it") }
         }
     }
+
+    private fun openNotificationSettings() =
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 }

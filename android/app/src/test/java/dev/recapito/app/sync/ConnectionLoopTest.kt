@@ -44,6 +44,10 @@ private class MemStore : MessageStore {
     override fun setCursor(value: Long) { cur = value }
     override fun count() = rows.size
     override fun recent(limit: Int) = rows.values.sortedByDescending { it.cursor }.take(limit)
+    override fun query(text: String, integrationId: String?, limit: Int) = emptyList<Message>()
+    override fun countMatching(text: String, integrationId: String?) = 0
+    override fun sources() = emptyList<dev.recapito.app.data.SourceCount>()
+    override fun get(id: String) = rows[id]
     override fun lastContact() = contact
     override fun setLastContact(millis: Long) { contact = millis }
     override fun reset(cursor: Long) { rows.clear(); cur = cursor; contact = 0 }

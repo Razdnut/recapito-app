@@ -23,6 +23,9 @@ class VaultUnavailableException(cause: Throwable) : Exception("Credential store 
 
 data class Credentials(val serverUrl: String, val deviceId: String, val deviceToken: String)
 
+/** What the This phone screen may show: no token, so showing it never needs the Keystore. */
+data class DeviceIdentity(val serverUrl: String, val deviceId: String)
+
 /**
  * Holds the device credential. The token is encrypted with an AES-GCM key that lives in the
  * Android Keystore and never leaves it, so the preferences file alone reveals nothing. The
@@ -53,6 +56,11 @@ class CredentialVault internal constructor(private val prefs: SharedPreferences,
     }
 
     fun hasCredentials(): Boolean = presence.value
+
+    fun identity(): DeviceIdentity? {
+        if (!presence.value) return null
+        return DeviceIdentity(prefs.getString("server", null) ?: return null, prefs.getString("device_id", null) ?: return null)
+    }
 
     private fun complete() = listOf("server", "device_id", "token_iv", "token_ct").all { prefs.contains(it) }
 

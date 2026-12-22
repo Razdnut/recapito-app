@@ -24,6 +24,6 @@ Each [GitHub release](https://github.com/Razdnut/Recapito/releases) has `recapit
 2. In the Android app, select **Scan QR code** or enter the server address and pairing code in **Server address** and **Pairing token**. Use an HTTPS address with a release APK.
 3. Check the address and select **Pair**. Allow notifications when Android asks if you want message alerts.
 
-After pairing, send a test message from an integration in the admin web app. The phone's status screen shows the connection and updates its stored-message count. If notifications are disabled, the app still receives messages but does not alert you. See [Android core](android-core.md) for more about the background connection, reconnection, and the device credential protected by Android Keystore.
+After pairing, send a test message from an integration in the admin web app. The message list shows it at once; the This phone screen shows the connection and the stored-message count. If notifications are disabled, the app still receives messages but does not alert you. See [Android screens](android-screens.md) for what each screen shows and [Android core](android-core.md) for more about the background connection, reconnection, and the device credential protected by Android Keystore.
 
 Use the Recapito app to receive messages across integrations. Recapito's ntfy JSON subscription is limited to one integration, and the Gotify receiver does not implement Gotify's client stream.

@@ -1,0 +1,94 @@
+package dev.recapito.app
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.recapito.app.data.SqlMessageStore
+import dev.recapito.app.model.MappedPriority
+import dev.recapito.app.model.Message
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private fun m(cursor: Long, integration: String, source: String, title: String, text: String = "", tags: List<String> = emptyList()) =
+    Message("msg_$cursor", cursor, integration, "ntfy", source, "2026-12-21T08:00:00Z", title, text, MappedPriority.HIGH,
+        originalPriority = "ntfy 4", tags = tags, clickUrl = "https://status.example.com/$cursor")
+
+// Intent: SCR-22 piece 8, search and source filters over the phone's own store, on a real SQLite.
+@RunWith(AndroidJUnit4::class)
+class MessageQueryInstrumentedTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private val db = "test-query.db"
+
+    @Before @After fun clean() { ctx.deleteDatabase(db) }
+
+    private fun filled() = SqlMessageStore(ctx, db).also {
+        it.insert(m(1, "kuma", "Uptime Kuma", "Gitea is down", "Connection refused", listOf("rotating_light")))
+        it.insert(m(2, "backup", "Nightly backups", "Backup finished", "2.31 GiB added, 100% done"))
+        it.insert(m(3, "kuma", "Uptime Kuma", "Gitea is back", "after 18 s", listOf("white_check_mark")))
+        it.insert(m(4, "backup", "Nightly backups", "Prune skipped", "locked_by_other"))
+    }
+
+    @Test fun searchMatchesTitleTextSourceAndTagsNewestFirst() {
+        val s = filled()
+        assertEquals(listOf("msg_3", "msg_1"), s.query("gitea", null, 50).map { it.id })
+        assertEquals(listOf("msg_1"), s.query("refused", null, 50).map { it.id })
+        assertEquals(listOf("msg_4", "msg_2"), s.query("nightly", null, 50).map { it.id })
+        assertEquals(listOf("msg_3"), s.query("white_check", null, 50).map { it.id })
+    }
+
+    @Test fun percentAndUnderscoreAreLiteral() {
+        val s = filled()
+        assertEquals(listOf("msg_2"), s.query("100%", null, 50).map { it.id })
+        assertEquals(listOf("msg_4"), s.query("locked_by", null, 50).map { it.id })
+        assertEquals(emptyList<String>(), s.query("locked-by", null, 50).map { it.id })
+        assertEquals(emptyList<String>(), s.query("%", null, 50).map { it.id }.filter { !it.equals("msg_2") })
+    }
+
+    @Test fun sourceFilterCombinesWithSearchAndCounts() {
+        val s = filled()
+        assertEquals(listOf("msg_3", "msg_1"), s.query("", "kuma", 50).map { it.id })
+        assertEquals(listOf("msg_3"), s.query("back", "kuma", 50).map { it.id })
+        assertEquals(1, s.countMatching("back", "kuma"))
+        assertEquals(4, s.countMatching("", null))
+    }
+
+    @Test fun sourcesListMostRecentFirstWithCounts() {
+        val sources = filled().sources()
+        assertEquals(listOf("backup", "kuma"), sources.map { it.integrationId })
+        assertEquals(listOf(2, 2), sources.map { it.count })
+        assertEquals("Nightly backups", sources.first().name)
+    }
+
+    @Test fun getReturnsDetailFieldsAndNullForUnknown() {
+        val s = filled()
+        val one = s.get("msg_1")!!
+        assertEquals(listOf("rotating_light"), one.tags)
+        assertEquals("https://status.example.com/1", one.clickUrl)
+        assertEquals("ntfy 4", one.originalPriority)
+        assertNull(s.get("nope"))
+    }
+
+    @Test fun anOlderDatabaseKeepsItsMessagesWhenUpdated() {
+        val path = ctx.getDatabasePath(db)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { old ->
+            old.execSQL("CREATE TABLE messages(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL, integration_id TEXT NOT NULL, protocol TEXT NOT NULL, source_name TEXT NOT NULL, received_at TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, priority TEXT NOT NULL)")
+            old.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+            old.execSQL("INSERT INTO messages VALUES('old1',5,'kuma','ntfy','Uptime Kuma','2026-12-20T08:00:00Z','Old title','Old text','high')")
+            old.execSQL("INSERT INTO meta VALUES('cursor',5)")
+            old.version = 1
+        }
+        val s = SqlMessageStore(ctx, db)
+        val old = s.get("old1")!!
+        assertEquals("Old title", old.title)
+        assertEquals(emptyList<String>(), old.tags)
+        assertEquals(5L, s.cursor())
+        assertEquals(true, s.insert(m(6, "kuma", "Uptime Kuma", "New", tags = listOf("a"))))
+        assertEquals(listOf("a"), s.get("msg_6")!!.tags)
+    }
+}

@@ -2,6 +2,7 @@ package dev.recapito.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +49,7 @@ import dev.recapito.app.R
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
 import dev.recapito.app.sync.ConnectionState
+import dev.recapito.app.ui.highlighted
 import dev.recapito.app.ui.theme.ControlShape
 import dev.recapito.app.ui.theme.Recapito
 import dev.recapito.app.ui.theme.Spacing
@@ -71,11 +74,13 @@ fun DoubleRule(color: Color, modifier: Modifier = Modifier) {
 
 /** Dark in both themes, drawn behind the status bar; the connection line, when given, sits under the logo. */
 @Composable
-fun TopBar(modifier: Modifier = Modifier, connection: (@Composable () -> Unit)? = null) {
+fun TopBar(modifier: Modifier = Modifier, actions: (@Composable () -> Unit)? = null, connection: (@Composable () -> Unit)? = null) {
     val c = Recapito.colors
     Column(modifier.fillMaxWidth().background(c.head).statusBarsPadding()) {
-        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.l), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.heightIn(min = 48.dp).padding(start = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.recapito_logo), contentDescription = "Recapito", modifier = Modifier.height(20.dp))
+            Spacer(Modifier.weight(1f))
+            if (actions != null) actions()
         }
         if (connection != null) connection()
         Box(Modifier.padding(top = Spacing.s)) { DoubleRule(c.headLine) }
@@ -201,7 +206,7 @@ fun DayHeader(label: String) {
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
-private fun parse(received: String): java.time.ZonedDateTime? = try {
+internal fun parse(received: String): java.time.ZonedDateTime? = try {
     OffsetDateTime.parse(received).atZoneSameInstant(ZoneId.systemDefault())
 } catch (e: Exception) {
     try { Instant.parse(received).atZone(ZoneId.systemDefault()) } catch (e2: Exception) { null }
@@ -226,7 +231,7 @@ private fun priorityWord(p: MappedPriority): String? = if (p == MappedPriority.D
 
 /** A row of at least 72 dp: time, then title, at most two lines of text, and the source with the priority word. */
 @Composable
-fun MessageRow(m: Message, modifier: Modifier = Modifier) {
+fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = "", onClick: (() -> Unit)? = null) {
     val c = Recapito.colors
     val urgent = m.priority == MappedPriority.URGENT
     val bold = urgent || m.priority == MappedPriority.HIGH
@@ -239,18 +244,20 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier) {
     val meta = listOfNotNull(m.sourceName.ifBlank { null }, word).joinToString(" · ")
     // TalkBack reads time, title, priority, source, whatever the visual order.
     val spoken = listOfNotNull(time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null }).joinToString(", ")
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }) {
+    val mark = c.warnContainer
+    val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    Column(modifier.fillMaxWidth().then(tap).semantics(mergeDescendants = true) { contentDescription = spoken }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp)) {
             if (urgent) Box(Modifier.width(3.dp).fillMaxHeight().background(c.warn))
             Row(Modifier.padding(vertical = Spacing.m).padding(start = if (urgent) Spacing.m - 3.dp else 0.dp)) {
                 Text(time, style = monoStyle(13, if (urgent) FontWeight.Bold else FontWeight.Normal),
                     color = accent, modifier = Modifier.widthIn(min = 44.dp).padding(end = Spacing.m))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (bold) FontWeight.Bold else if (m.priority == MappedPriority.LOW || muted) FontWeight.Normal else FontWeight.Medium),
+                    Text(highlighted(title, highlight, mark), style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (bold) FontWeight.Bold else if (m.priority == MappedPriority.LOW || muted) FontWeight.Normal else FontWeight.Medium),
                         color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (m.text.isNotBlank()) Text(highlighted(m.text, highlight, mark), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall,
+                    if (meta.isNotEmpty()) Text(highlighted(meta, highlight, mark), style = MaterialTheme.typography.bodySmall,
                         color = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (urgent) FontWeight.Bold else null)
                 }

@@ -1,6 +1,6 @@
 # Android core
 
-The app in `android/` pairs with a Recapito server, keeps one event stream open in a foreground service, stores what it receives locally and raises a notification per message. Screens for browsing, search, filters, device management and privacy settings arrive in a later piece; this one has a pairing screen and a status screen.
+The app in `android/` pairs with a Recapito server, keeps one event stream open in a foreground service, stores what it receives locally and raises a notification per message. The browsing screens are described in [Android screens](android-screens.md).
 
 ## Look
 

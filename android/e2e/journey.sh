@@ -157,6 +157,9 @@ ingest "Old pairing" "before unpair" 3 >/dev/null; sleep 2
 # the whole teardown, so a late frame from the old connection would be stored before the next pairing.
 ( while true; do ingest "Straggler" "during unpair" 3 >/dev/null 2>&1; sleep 0.2; done ) &
 STRAGGLER_PID=$!
+tap phone_button; sleep 1
+# Unpair sits at the bottom of the scrolling This phone screen.
+$ADB shell input swipe 540 2000 540 400 300; $ADB shell input swipe 540 2000 540 400 300; sleep 1
 tap unpair_button
 # The proxy holds the answer to the unregistration, so teardown is parked after the old connection has
 # been ended and before the credential is deleted. Wait until the request is seen, then reopen the app

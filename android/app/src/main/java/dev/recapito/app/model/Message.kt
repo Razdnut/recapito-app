@@ -13,11 +13,37 @@ data class Message(
     val title: String,
     val text: String,
     val priority: MappedPriority,
+    /** The sender's own priority, such as "ntfy 5" or "gotify 8", empty when the format has none. */
+    val originalPriority: String = "",
+    val tags: List<String> = emptyList(),
+    /** Address the sender attached; shown whole and opened only when the user taps Open link. */
+    val clickUrl: String = "",
+    /** Address of a remote icon; kept as text and never fetched. */
+    val iconUrl: String = "",
 ) {
     companion object {
+        /** "ntfy 5", "gotify 8" or, when the sender typed an alias, "ntfy urgent (5)"; empty for formats without priority. */
+        fun originalPriorityText(priority: JSONObject?): String {
+            val original = priority?.optJSONObject("original") ?: return ""
+            val scale = original.optString("scale")
+            if (scale.isBlank() || scale == "none") return ""
+            val value = if (original.has("value")) original.optInt("value").toString() else ""
+            val raw = original.optString("raw")
+            return when {
+                raw.isNotBlank() && value.isNotBlank() && raw != value -> "$scale $raw ($value)"
+                value.isNotBlank() -> "$scale $value"
+                else -> scale
+            }
+        }
+
         fun fromJson(o: JSONObject): Message {
             val src = o.optJSONObject("source")
             val mapped = o.optJSONObject("priority")?.optString("mapped").orEmpty()
+            val meta = o.optJSONObject("metadata")
+            val tagArray = meta?.optJSONArray("tags")
+            val tags = buildList {
+                if (tagArray != null) for (i in 0 until tagArray.length()) tagArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+            }
             return Message(
                 id = o.getString("id"),
                 cursor = o.optLong("cursor", 0),
@@ -28,6 +54,10 @@ data class Message(
                 title = o.optString("title"),
                 text = o.optString("text"),
                 priority = MappedPriority.fromWireName(mapped),
+                originalPriority = originalPriorityText(o.optJSONObject("priority")),
+                tags = tags,
+                clickUrl = meta?.optString("click_url").orEmpty(),
+                iconUrl = meta?.optString("icon_url").orEmpty(),
             )
         }
     }

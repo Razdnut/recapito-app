@@ -17,7 +17,7 @@ import dev.recapito.app.sync.ConnectionStatus
 import dev.recapito.app.sync.MessageNotifier
 
 /** Channels and notifications. One channel per mapped priority lets the user tune each level in system settings. */
-class Notifications(private val context: Context) : MessageNotifier {
+class Notifications(private val context: Context, private val hideText: () -> Boolean = { false }) : MessageNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
     fun createChannels() {
@@ -43,13 +43,13 @@ class Notifications(private val context: Context) : MessageNotifier {
 
     override fun notifyNew(m: Message) {
         if (!canPost()) return
-        val title = m.title.ifBlank { m.sourceName.ifBlank { "Recapito" } }
+        val (title, text) = content(m, hideText())
         val n = NotificationCompat.Builder(context, channelId(m.priority))
             .setSmallIcon(R.drawable.ic_stat_recapito)
                 .setColor(PINE)
             .setContentTitle(title)
-            .setContentText(m.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
             .setContentIntent(openApp())
@@ -108,6 +108,11 @@ class Notifications(private val context: Context) : MessageNotifier {
 
         /** Pine from docs/brand/README.md, the accent of the status icon. */
         const val PINE = 0xFF185743.toInt()
+
+        /** Title and text of a message notification; with [hideText] only the source is named. */
+        fun content(m: Message, hideText: Boolean): Pair<String, String> =
+            if (hideText) m.sourceName.ifBlank { "Recapito" } to "New message"
+            else m.title.ifBlank { m.sourceName.ifBlank { "Recapito" } } to m.text
 
         fun channelId(p: MappedPriority) = "messages_${p.wireName}"
 

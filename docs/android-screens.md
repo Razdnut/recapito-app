@@ -1,0 +1,24 @@
+# Android screens
+
+All screens read the messages stored on the phone (at most 5000, see [Android core](android-core.md)). Nothing here talks to the server except pairing and unpairing.
+
+- **Messages.** Newest first, grouped by day. Source tabs appear once messages from more than one source are stored; a tab filters the list to that source. Urgent messages are marked. If reading the local store fails, the list says so with a Retry button instead of showing an empty list.
+- **Search.** Matches titles, text, source names and tags, case-insensitively; `%`, `_` and `\` are searched literally. Matches are highlighted and a line states how many of the stored messages match.
+- **Message detail.** Plain text only: sender content is never parsed as markup or links. Shows received time, source, format, mapped priority with the sender's original value, tags and the link address in full. Copy text and Delete from this phone act on the one message.
+- **This phone.** Connection state and last contact, server address, device id, stored count, notification status, battery diagnostics, privacy and unpairing.
+
+## Privacy rules
+
+- A link opens only when you tap Open link, and only web addresses (`http`, `https`) are offered; other schemes are shown as text and not opened.
+- Remote images are never fetched. A sender's image address is shown as text.
+- Actions a sender attaches to a message are off: they are ignored, not shown as buttons.
+- Hide message text in notifications (off by default) makes notifications name the source only; the message stays readable in the app.
+- Delete stored messages empties the phone's copy after a confirmation; the server keeps its own copy until its retention ends.
+
+## Battery diagnostics
+
+This phone lists what can stop the connection: background use restricted for the app, battery optimisation, a restricted standby bucket and blocked notifications. Each problem has a short explanation and a shortcut to the matching Android settings page. Some makers add their own battery switch that Android does not report; the screen says so when it finds nothing.
+
+## Checks
+
+`android/e2e/screens.sh` runs the screens on the dedicated test emulator against the real server (same variables as `journey.sh`, plus `AVD_NAME`). It sends four messages from two integrations, then checks the list, tabs, search, detail, This phone, the hidden-text notification and deletion.

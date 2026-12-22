@@ -3,6 +3,9 @@ package dev.recapito.app.data
 import dev.recapito.app.model.Message
 import kotlinx.coroutines.flow.StateFlow
 
+/** One integration that has messages on the phone, for the source tabs. */
+data class SourceCount(val integrationId: String, val name: String, val count: Int)
+
 interface MessageStore {
     /** Increases after every committed change to the stored messages, so views refresh only when needed. */
     val version: StateFlow<Long>
@@ -22,6 +25,18 @@ interface MessageStore {
     fun setCursor(value: Long)
     fun count(): Int
     fun recent(limit: Int): List<Message>
+
+    /**
+     * Newest first. [text] matches title, body, source name and tags without regard to ASCII case and
+     * is taken literally, so "50%" or "a_b" find exactly that; blank matches everything.
+     * [integrationId] limits the result to one source.
+     */
+    fun query(text: String, integrationId: String?, limit: Int): List<Message>
+    fun countMatching(text: String, integrationId: String?): Int
+
+    /** Sources with stored messages, the most recently active first. */
+    fun sources(): List<SourceCount>
+    fun get(id: String): Message?
     fun lastContact(): Long
     fun setLastContact(millis: Long)
 }
