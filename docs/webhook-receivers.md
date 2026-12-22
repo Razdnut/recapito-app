@@ -30,11 +30,7 @@ Content types: `application/json`, or `multipart/form-data` with a `payload_json
 
 An embed with nothing but a color is empty. A payload with no `content` and nothing readable in its embeds answers `400`, code `50006`.
 
-**Unsupported features are listed, not dropped.** `files` (multipart file parts or `files[n]`), `components`, `poll`, `attachments`, `thread_name`, `applied_tags`, `sticker_ids` and the `thread_id` query parameter make the request fail with `400`. One answer names every one found:
-
-```json
-{"message":"Unsupported webhook features: components, files, poll","code":50035,"unsupported":["components","files","poll"]}
-```
+**Unsupported features do not cost you the alert.** `components`, `poll`, `attachments`, `thread_name`, `applied_tags`, `sticker_ids`, the `thread_id` query parameter and files (multipart file parts) are not shown. The message is stored with what can be read, and `metadata.fallback_notices` names each one, which the admin web app and the Android app display. Files are read and discarded, up to 25 MiB; their names go in a notice, and in the text when the message has no other. A poll's question becomes the text when there is no other. A message with only `components` has nothing to show and answers `400`, code `50006`.
 
 Answers: `204 No Content` by default. With `?wait=true`, `200` and a message object holding `id` (Recapito's message id, a string such as `msg_…`, not a Discord snowflake), `content`, `embeds`, `timestamp` and `webhook_id`. Other errors use Discord's `{"message","code"}` shape; `429` adds `retry_after` and a `Retry-After` header; `503` means nothing was stored.
 

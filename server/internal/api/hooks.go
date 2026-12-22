@@ -20,7 +20,7 @@ import (
 // so each receiver writes its own.
 type hookStyle struct {
 	protocol string
-	// fail writes an error answer. detail lists unsupported features when non-empty.
+	// fail writes an error answer. detail lists what is wrong when non-empty.
 	fail func(w http.ResponseWriter, status int, kind hookError, detail []string)
 }
 
@@ -36,7 +36,6 @@ const (
 	errEmpty
 	errTooLong
 	errBadValue
-	errUnsupported
 	errRateLimited
 	errStorage
 	errInternal

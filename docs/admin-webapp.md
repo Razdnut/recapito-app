@@ -14,7 +14,7 @@ The integration screen includes the supported fields, example requests, enable/d
 
 ## Verify a delivery
 
-Select **Send test message** and check **History** on the same page. This stores a test notification directly, so it checks the admin-to-storage path only. To verify the receiver end to end, send the matching [protocol example](protocols.md) or trigger a notification from the configured tool. The history refreshes every five seconds; it shows retained messages, not an audit log of rejected requests.
+Select **Send test message** and check **History** on the same page. This stores a test notification directly, so it checks the admin-to-storage path only. To verify the receiver end to end, send the matching [protocol example](protocols.md) or trigger a notification from the configured tool. The history refreshes every five seconds; it shows retained messages, not an audit log of rejected requests. A line starting with **Not applied** names something the sender asked for that Recapito does not do, such as an attachment.
 
 ## Manage device API clients
 

@@ -21,18 +21,22 @@ Options, as header, query parameter or JSON field:
 
 | Option | Headers and query names | Notes |
 |---|---|---|
-| title | `Title`, `X-Title`, `t` | Up to 250 characters. RFC 2047 encoded headers are decoded. |
+| title | `Title`, `X-Title`, `t` | Shown up to 250 characters; a longer one is shortened with a notice. RFC 2047 encoded headers are decoded. |
 | priority | `Priority`, `X-Priority`, `Prio`, `p` | `1`-`5`, `min`, `low`, `default`, `high`, `max`, `urgent`. Other values give ntfy's `40007`. |
-| tags | `Tags`, `X-Tags`, `Tag`, `Ta` | Comma separated, up to 20, 64 characters each. |
-| click | `Click`, `X-Click` | `http` or `https` only. |
-| message | `Message`, `X-Message`, `m` | Alternative to the body; not allowed together with a body. |
+| tags | `Tags`, `X-Tags`, `Tag`, `Ta` | Comma separated, up to 20, 64 characters each; more are cut with a notice. |
+| click | `Click`, `X-Click` | `http` or `https`; any other link is dropped with a notice. |
+| message | `Message`, `X-Message`, `m` | Alternative to the body. When both are sent, the body is used, with a notice. |
 
-Two aliases of one option with different values give `400`, so a sender never silently gets one of two answers.
+When two aliases of one option carry different values, the first in the order above is used and a notice says so.
+
+**An alert is not lost for a detail.** When a request asks for something Recapito does not do, the message is stored and delivered, and `metadata.fallback_notices` names what was not applied. The admin web app shows it in the history and the Android app in the message detail. A request is refused only when there is nothing to deliver or its meaning is unclear: a bad credential, an invalid priority, no content, malformed JSON, or text over the size limit.
 
 Deviations from ntfy 2.38.4:
 
-- Unsupported options are refused with `400` naming the option: `Attach`, `Filename`, `Delay`/`At`/`In`, `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). ntfy would act on them.
-- `Icon`, `Markdown` and an `Actions` list made only of `view` entries are accepted. The message text is stored as sent, with Markdown characters unrendered. The icon URL and the action labels and URLs are discarded. The message's metadata, which the API returns, carries the notice "ntfy icon, markdown, view actions were received and not applied" (naming only what was sent); the web interface and the Android app do not show it. Any other action (`http`, `broadcast`) is refused with `400` "unsupported ntfy option: actions (only view actions are accepted)". An icon that is not an `http` or `https` URL is refused with `400`. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
+- Options that are noted and not carried out: `Attach`, `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). The notice never repeats an email address or a phone number.
+- `Delay` / `At` / `In`: the message is delivered at once, and the notice holds the time that was requested.
+- An uploaded file (`curl -T`, `Filename`) is read and discarded, up to 25 MiB. Its name goes in a notice, and in the text when the request has no other message. A text file within the body limit is shown as text. A file has to arrive within the server's 30 second read limit.
+- `Icon`, `Markdown` and `Actions` of every kind are accepted. The message text is stored as sent, with Markdown characters unrendered. The icon URL and the action labels and URLs are discarded, and a notice such as "ntfy icon, markdown, view actions were received and not applied" names only what was sent. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
 - An empty body with no title is `400`; ntfy stores the text `triggered`.
 - `since` accepts `all`, `latest`, `none`, a duration (`10m`, `2h`, `1d`), a Unix timestamp, or a message id. An id that is no longer stored returns everything retained. Without `poll=1` the default is `none`; with it, `all`.
 - `/sse`, `/raw` and `/ws` do not exist. Message ids are opaque strings (`msg_…`), not 12 characters.
@@ -41,18 +45,18 @@ Deviations from ntfy 2.38.4:
 - A topic with invalid characters, or a JSON publish without a topic, is `403` for the credential that cannot publish there; ntfy answers `404` and `400`.
 - `DELETE` and other methods on a topic answer `405` in plain text; ntfy answers its JSON `404`.
 - The answer to a JSON publish leaves out `priority` when it is the default, `3`; ntfy repeats the value sent.
-- A body over the limit gets `413` (default 64 KiB); ntfy answers `400` once the message passes 4096 bytes.
-- A `Click` URL that is not `http` or `https` is refused with `400`; ntfy stores it.
+- Text over the limit gets `413` (default 64 KiB); ntfy answers `400` once the message passes 4096 bytes.
+- A `Click` URL that is not `http` or `https` is not stored; ntfy stores it.
 
 ## Gotify
 
 `POST /message` with a Gotify application credential as `X-Gotify-Key`, a `token` query parameter, or `Authorization: Bearer`. When more than one is present, only the first in that order is used: a bad header is never replaced by a good query token. A bad credential gets Gotify's `401`.
 
-Bodies: `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data` (`curl -F`) with `title`, `message` and `priority`. File parts are refused. The answer is Gotify's message object: `id` (the server cursor), `appid` (a stable number per integration), `message`, `title`, `priority` (the value sent) and `date`.
+Bodies: `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data` (`curl -F`) with `title`, `message` and `priority`. File parts are read and discarded, up to 25 MiB, with a notice. The answer is Gotify's message object: `id` (the server cursor), `appid` (a stable number per integration), `message`, `title`, `priority` (the value sent) and `date`.
 
 Deviations from Gotify 3.2.0:
 
-- Priority outside 0-10 is `400`; Gotify stores any integer. Priorities 0-10 are mapped to five levels and marked lossy, with the original value kept.
+- Priority outside 0-10 is treated as the nearest end of the scale, with a notice; the answer repeats the value sent, as Gotify does. Priorities are mapped to five levels and marked lossy, with the original value kept.
 - A message without a title is stored with the integration's name as title, as Gotify clients show the application name.
 - `extras` are accepted and not applied; the stored message carries a fallback notice saying so.
 - No `/application`, `/client`, `/stream` or other Gotify API endpoints. `GET` and `PUT /message` are not Gotify's answers: they do not return Gotify's `401` and `404`.
@@ -61,4 +65,4 @@ Deviations from Gotify 3.2.0:
 
 ## Limits and errors
 
-Bodies over `RECAPITO_MAX_BODY_BYTES` get `413`. Each integration has its own publish rate budget (`429` with `Retry-After`). If SQLite cannot take the write, the answer is `503` with `Retry-After` and nothing is stored. Errors use each protocol's own JSON shape: ntfy `{"code","http","error"}`, Gotify `{"error","errorCode","errorDescription"}`. Request logs hold the route pattern only, so topics and query tokens never reach them.
+Text and form fields over `RECAPITO_MAX_BODY_BYTES`, and uploads over 25 MiB, get `413`. Each integration has its own publish rate budget (`429` with `Retry-After`). If SQLite cannot take the write, the answer is `503` with `Retry-After` and nothing is stored. Errors use each protocol's own JSON shape: ntfy `{"code","http","error"}`, Gotify `{"error","errorCode","errorDescription"}`. Request logs hold the route pattern only, so topics and query tokens never reach them.

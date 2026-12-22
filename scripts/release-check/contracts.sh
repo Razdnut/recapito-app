@@ -128,7 +128,7 @@ run_ntfy() {
   case_ ntfy "JSON publish on /" differs -X POST "${A[@]}" -d '{"topic":"alerts","message":"from json","title":"J","priority":3,"tags":["a"]}' @BASE/ -- -X POST "${A[@]}" -d '{"topic":"alerts","message":"from json","title":"J","priority":3,"tags":["a"]}' @BASE/
   case_ ntfy "malformed JSON publish on /" same -X POST "${A[@]}" -d '{"topic":' @BASE/ -- -X POST "${A[@]}" -d '{"topic":' @BASE/
   case_ ntfy "JSON publish, topic missing" differs -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/ -- -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/
-  case_ ntfy "unsupported header Delay" differs -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts
+  case_ ntfy "unsupported header Delay" same -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts
   case_ ntfy "unsupported http action" differs -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts
   case_ ntfy "empty body, no title" differs -X POST "${A[@]}" @BASE/alerts -- -X POST "${A[@]}" @BASE/alerts
   case_ ntfy "oversized body (100 000 bytes)" differs -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts -- -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts
@@ -164,8 +164,8 @@ run_gotify() {
   g "Unicode" same -X POST "${K[@]}" "${J[@]}" --data-binary '{"title":"Titolo €","message":"Perché è già così — 日本語 🚀"}' @BASE/message
   g "priority 0" same -X POST "${K[@]}" "${J[@]}" -d '{"message":"p0","priority":0}' @BASE/message
   g "priority 10" same -X POST "${K[@]}" "${J[@]}" -d '{"message":"p10","priority":10}' @BASE/message
-  g "priority 11" differs -X POST "${K[@]}" "${J[@]}" -d '{"message":"p11","priority":11}' @BASE/message
-  g "priority negative" differs -X POST "${K[@]}" "${J[@]}" -d '{"message":"pn","priority":-1}' @BASE/message
+  g "priority 11" same -X POST "${K[@]}" "${J[@]}" -d '{"message":"p11","priority":11}' @BASE/message
+  g "priority negative" same -X POST "${K[@]}" "${J[@]}" -d '{"message":"pn","priority":-1}' @BASE/message
   g "priority as string in JSON" same -X POST "${K[@]}" "${J[@]}" -d '{"message":"ps","priority":"high"}' @BASE/message
   g "extras" differs -X POST "${K[@]}" "${J[@]}" -d '{"message":"x","extras":{"client::display":{"contentType":"text/markdown"}}}' @BASE/message
   g "no credential" same -X POST "${J[@]}" -d '{"message":"x"}' @BASE/message

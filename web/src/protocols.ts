@@ -28,7 +28,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "Tags / X-Tags / Ta", note: "Comma-separated tags." },
       { name: "Click / X-Click", note: "A link, shown as text." },
     ],
-    unsupported: "Attachments, delayed delivery, email and call options, and actions other than view are rejected with an error. Icon, Markdown and view actions are accepted; the message text is kept as sent, and the icon URL and action details are discarded.",
+    unsupported: "The message always arrives. Attachments are not stored, a delayed message is delivered at once, and email, call and action buttons are not carried out; each message lists what was not applied. Markdown is kept as plain text and the icon is not kept.",
     needsTopic: true,
   },
   {
@@ -42,7 +42,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title", note: "Notification title." },
       { name: "priority", note: "0 to 10; the original value is kept and mapped to five levels." },
     ],
-    unsupported: "extras, images and Gotify's own management API are not supported.",
+    unsupported: "extras and files are not stored; the message lists what was not applied. A priority outside 0 to 10 counts as the nearest end. Gotify's own management API is not supported.",
     needsTopic: false,
   },
   {
@@ -57,7 +57,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "payload_json", note: "For multipart bodies." },
       { name: "?wait=true", note: "Answers 200 with a message id instead of 204." },
     ],
-    unsupported: "Files, components, polls and threads are listed as unsupported in the answer.",
+    unsupported: "Files, components, polls and threads are not shown; the message still arrives and lists what was not applied.",
     needsTopic: false,
   },
   {

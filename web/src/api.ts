@@ -43,7 +43,7 @@ export interface Message {
   title?: string;
   text: string;
   priority: { original?: { scale: string; value: number }; mapped: string };
-  metadata?: { tags?: string[]; click_url?: string };
+  metadata?: { tags?: string[]; click_url?: string; fallback_notices?: string[] };
 }
 
 export interface Settings {

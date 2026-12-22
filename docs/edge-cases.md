@@ -15,13 +15,13 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
 3. **Malformed JSON / invalid UTF-8 / wrong `Content-Type`**:
    - Invalid JSON returns `400` with a safe error message (never echoing raw body).
    - Gotify accepts both `application/json` and `application/x-www-form-urlencoded` (with optional `; charset=utf-8` parameter); other content types return `415` or `400`.
-   - Discord accepts `application/json` and `multipart/form-data` containing `payload_json`. Multipart requests with binary file parts must explicitly reject unsupported file attachments (`400` / `415`) rather than silently dropping files.
+   - Discord accepts `application/json` and `multipart/form-data` containing `payload_json`. Files in a multipart request are discarded, and `metadata.fallback_notices` names them; the message itself is stored.
 4. **Unicode, emoji, and RTL text**:
    - Multi-byte UTF-8, combining characters, emoji, and CJK/RTL text in `title`, `text`, and `tags` must survive JSON/form parsing, SQLite storage, SSE/WebSocket streaming, and Android/web rendering intact.
    - Header values in HTTP/1.1 (e.g., ntfy `Title` with non-ASCII UTF-8 or RFC 2047 encoding): handle UTF-8 cleanly and test non-ASCII titles via both headers and JSON body.
 5. **Untrusted HTML and script injection**:
    - Payloads containing `<script>`, `<img onerror=...>`, `javascript:` URLs in `Click` or embed `url` fields:
-     - `Click` / embed URLs must allow only `http://` and `https://` schemes (reject `javascript:`, `data:`, `file:`, `intent:`).
+     - `Click` / embed URLs must allow only `http://` and `https://` schemes (never store `javascript:`, `data:`, `file:`, `intent:`). An ntfy `Click` link of another scheme is dropped with a notice; a Discord embed URL is refused with `400`, as Discord does.
      - Webapp and Android must render `title` and `text` as plain text, never HTML.
 
 ## 2. Priority and header handling
@@ -29,14 +29,14 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
 6. **ntfy header aliases and precedence**:
    - `Title` / `X-Title` / `T`, `Priority` / `X-Priority` / `P`, `Tags` / `X-Tags` / `Tag` / `Ta`, `Click` / `X-Click`.
    - Case-insensitive header names, case-insensitive priority aliases (`URGENT`, `Max`, `high`).
-   - Conflicting duplicate headers (e.g., both `Priority: 2` and `X-Priority: 5`): define deterministic precedence or reject ambiguity.
+   - Conflicting duplicate headers (e.g., both `Priority: 2` and `X-Priority: 5`): the first alias in the documented order wins, and a notice says so.
 7. **Priority bounds**:
    - ntfy: `0`, `6`, `-1`, `"medium"` -> reject with `400` (do not silently coerce to default).
-   - Gotify: `< 0` or `> 10` -> reject with `400` (and document that upstream Gotify 3.2.0 accepts arbitrary integers).
+   - Gotify: `< 0` or `> 10` -> treat as the nearest end of the scale, keep the original value and record a notice (upstream Gotify 3.2.0 accepts arbitrary integers).
    - Gotify omitted priority -> `0` (`min`), `lossy: true`.
 8. **Unsupported protocol options (no silent drop)**:
-   - ntfy: `Attach`, `X-Attach`, `Filename`, `X-Filename`, `Delay`, `X-Delay`, `At`, `In`, `Email`, `X-Email`, `Call`, `X-Call`, and `Actions` entries other than `view` -> reject with explicit `400` naming the unsupported option.
-   - Discord: `files`, `components`, `poll` -> reject with explicit `400` naming the unsupported feature.
+   - ntfy: `Attach`, `X-Attach`, `Filename`, `X-Filename`, `Delay`, `X-Delay`, `At`, `In`, `Email`, `X-Email`, `Call`, `X-Call`, and `Actions` -> store the message and name each option in `metadata.fallback_notices`. A delayed message is delivered at once, and its notice holds the requested time.
+   - Discord: `files`, `components`, `poll` -> store the message and name each feature in `metadata.fallback_notices`.
    - Slack: unrecognized block types inside `blocks` -> do not drop silently; produce a readable fallback representation and record the block type in `metadata.fallback_notices`.
 
 ## 3. Authentication, isolation, and secret hygiene

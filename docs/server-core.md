@@ -33,7 +33,7 @@ All values come from environment variables; a bad value stops startup with a mes
 | `RECAPITO_SECURE_COOKIES` | `true` | `Secure` attribute on the admin cookie. |
 | `RECAPITO_TRUSTED_PROXIES` | empty | Reverse proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed: IP addresses, CIDR ranges or `private`, separated by commas or spaces. The client address for rate limits is the nearest untrusted `X-Forwarded-For` entry. See [reverse proxy](reverse-proxy.md#let-recapito-see-each-clients-address). |
 | `RECAPITO_TRUST_FORWARDED_FOR` | `false` | Older switch, ignored when `RECAPITO_TRUSTED_PROXIES` is set: take the client address from the last `X-Forwarded-For` entry of any connection. |
-| `RECAPITO_MAX_BODY_BYTES` | `65536` | Largest source request body; larger gets `413`. |
+| `RECAPITO_MAX_BODY_BYTES` | `65536` | Largest source request body; larger gets `413`. Files that ntfy, Gotify and Discord-format senders attach do not count: they are read and discarded, up to 25 MiB per request. |
 | `RECAPITO_SOURCE_RATE_PER_MIN` / `RECAPITO_SOURCE_BURST` | `120` / `30` | Requests per minute and burst for source publishing per integration. |
 | `RECAPITO_READER_RATE_PER_MIN` / `RECAPITO_READER_BURST` | `300` / `60` | Request budget per authenticated admin or device credential. |
 | `RECAPITO_LOGIN_RATE_PER_MIN` / `RECAPITO_LOGIN_BURST` | `20` / `10` | Login attempts per client address, counted before password verification. |

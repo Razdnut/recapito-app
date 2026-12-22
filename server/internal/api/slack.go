@@ -28,7 +28,7 @@ func slackFail(w http.ResponseWriter, status int, kind hookError, _ []string) {
 		word = "action_prohibited"
 	case errTooLarge:
 		word = "payload_too_large"
-	case errBadType, errBadBody, errBadValue, errTooLong, errUnsupported:
+	case errBadType, errBadBody, errBadValue, errTooLong:
 		word = "invalid_payload"
 	case errEmpty:
 		word = "no_text"

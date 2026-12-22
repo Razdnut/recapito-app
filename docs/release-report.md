@@ -6,7 +6,7 @@ Recorded against the source tree at the commit that added this file. Rerun the s
 
 ## ntfy 2.38.4
 
-Run by `scripts/release-check/contracts.sh`: the same request goes to a real ntfy server (default access denied, admin token) and to Recapito, and status, content type and JSON key set are compared. 23 cases: 13 answer the same, 10 differ. The script fails if a case's relation differs from the one it states, so a new difference cannot pass unseen. The counts and tables below are the archived results of the run at the commit above. Since then the script replaced its `Actions` case (a `view` entry) with an `http` entry, because Recapito now accepts `view` actions; rerun it to refresh the tables.
+Run by `scripts/release-check/contracts.sh`: the same request goes to a real ntfy server (default access denied, admin token) and to Recapito, and status, content type and JSON key set are compared. 23 cases: 13 answer the same, 10 differ. The script fails if a case's relation differs from the one it states, so a new difference cannot pass unseen. The counts and tables below are the archived results of the run at the commit above. Since then the script replaced its `Actions` case (a `view` entry) with an `http` entry, because Recapito now accepts `view` actions; rerun it to refresh the tables. After 0.1.0, Recapito also stopped refusing alerts for a detail: the `400` answers listed below for `Click`, `Delay`, `Actions` and Gotify priorities outside 0-10 no longer apply. The current behavior is in the [receiver reference](receivers-ntfy-gotify.md).
 
 | Area | Result |
 | --- | --- |

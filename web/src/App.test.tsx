@@ -181,6 +181,22 @@ describe("history", () => {
     expect(Array.from(document.querySelectorAll("a")).some((a) => a.getAttribute("href")?.startsWith("javascript:"))).toBe(false);
   });
 
+  it("lists what the server could not apply, as text", async () => {
+    const m: Message = {
+      id: "msg_1", cursor: 1, received_at: "2026-12-21T08:31:00Z",
+      source: { integration_id: "int_1", protocol: "ntfy", name: "Kuma" },
+      text: "backup done",
+      priority: { mapped: "default" },
+      metadata: { fallback_notices: ["ntfy attachment was received and not applied", "<b>x</b>"] },
+    };
+    fakeServer({ loggedIn: true, messages: [m] });
+    const user = userEvent.setup();
+    render(<App />);
+    await createNtfy(user);
+    expect(await screen.findByText("Not applied: ntfy attachment was received and not applied")).toBeTruthy();
+    expect(screen.getByText("Not applied: <b>x</b>")).toBeTruthy();
+  });
+
   it("sends a test message", async () => {
     const { calls } = fakeServer({ loggedIn: true });
     const user = userEvent.setup();

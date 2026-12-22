@@ -27,7 +27,7 @@ Defined in `server/internal/model/message.go`:
 | `metadata.click_url` | `string` | Optional | Action link (`Click` / `X-Click`). Opened only on explicit user tap. |
 | `metadata.icon_url` | `string` | Optional | Remote icon or avatar URL. Never fetched automatically. |
 | `metadata.embeds` | `EmbedSummary[]` | Optional | Supported subset of Discord-format embeds (`title`, `description`, `url`, `color`, `fields`). |
-| `metadata.fallback_notices` | `string[]` | Optional | Explicit notices recorded when an inbound payload includes unsupported sub-structures (such as unrecognized Slack blocks) represented as a readable fallback. |
+| `metadata.fallback_notices` | `string[]` | Optional | What the server received and did not apply, such as an attachment, a delay or an unrecognized Slack block. Shown to the reader in the admin web app and in the Android message detail. |
 | `metadata.extras` | `map[string]string` | Optional | Bounded string key/value metadata. |
 
 ### Untrusted content rule
@@ -66,9 +66,10 @@ Gotify's `POST /message` accepts an integer priority (`0` when omitted, document
 | `4`, `5`, `6` | `4`–`6` | `default` | `3` | `true` |
 | `7`, `8` | `7`–`8` | `high` | `4` | `true` |
 | `9`, `10` | `9`–`10` | `urgent` | `5` | `true` |
-| `< 0` or `> 10` | — | Rejected (`400`) | — | — |
+| `< 0` | as sent | `min` | `1` | `true` |
+| `> 10` | as sent | `urgent` | `5` | `true` |
 
-> Note: Gotify's official server accepts arbitrary integers outside 0–10 (see `docs/compatibility-matrix.md` and recorded fixtures). Recapito validates 0–10 explicitly in the internal model so priority behavior stays predictable and documented.
+> Note: Gotify's official server accepts arbitrary integers outside 0–10 (see `docs/compatibility-matrix.md` and recorded fixtures). Recapito accepts them too, treats them as the nearest end of the scale, and records a fallback notice.
 
 ### Discord- and Slack-format webhooks (scale `none`, non-lossy)
 
