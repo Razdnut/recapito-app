@@ -74,6 +74,8 @@ Recapito's own log holds only the route pattern, status and duration. Each suppl
 
 `GET /healthz` answers `{"status":"ok"}` without a credential and outside the rate limits. Point the proxy's health check at it.
 
+While the database is locked by another process or its volume is full, it answers `503` with `{"status":"degraded"}` (see the [health endpoint](private-api.md#4-health-endpoint)). A proxy that routes on its health check then stops forwarding every request, the web app included, until storage recovers.
+
 ## Caddy
 
 [Install](install.md#compose-with-caddy) walks through the Compose setup. For a binary under systemd, use [`deploy/systemd/Caddyfile`](../deploy/systemd/Caddyfile) with [`deploy/systemd/recapito.env`](../deploy/systemd/recapito.env).

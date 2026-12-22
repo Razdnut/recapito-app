@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ const adminPassword = "correct horse battery staple"
 type env struct {
 	t    *testing.T
 	st   *store.Store
+	path string // the database file
 	ts   *httptest.Server
 	clk  *clock
 	logs *bytes.Buffer
@@ -57,7 +59,8 @@ type env struct {
 func newEnv(t *testing.T, tweak func(*api.Config)) *env {
 	t.Helper()
 	clk := &clock{t: time.Date(2026, 12, 21, 8, 0, 0, 0, time.UTC)}
-	st, err := store.Open(filepath.Join(t.TempDir(), "r.db"), store.WithClock(clk.Now))
+	path := filepath.Join(t.TempDir(), "r.db")
+	st, err := store.Open(path, store.WithClock(clk.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +89,7 @@ func newEnv(t *testing.T, tweak func(*api.Config)) *env {
 	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	return &env{t: t, st: st, ts: ts, clk: clk, logs: logs, hub: h}
+	return &env{t: t, st: st, path: path, ts: ts, clk: clk, logs: logs, hub: h}
 }
 
 type lockedWriter struct {
@@ -413,16 +416,90 @@ func TestAnswerImpliesStored(t *testing.T) {
 // Intent: "health endpoint" - ok without auth, degraded when storage fails.
 func TestHealth(t *testing.T) {
 	e := newEnv(t, nil)
-	r := e.do(req{method: "GET", path: "/healthz"})
-	wantStatus(t, "healthz", r, 200)
-	if string(bytes.TrimSpace(r.Body)) != `{"status":"ok"}` {
-		t.Errorf("body = %s", r.Body)
-	}
+	wantHealth(t, "healthz", e.do(req{method: "GET", path: "/healthz"}), 200, `{"status":"ok"}`)
 	e.st.Close()
-	r = e.do(req{method: "GET", path: "/healthz"})
-	wantStatus(t, "healthz with closed storage", r, 503)
-	if string(bytes.TrimSpace(r.Body)) != `{"status":"degraded"}` {
-		t.Errorf("body = %s", r.Body)
+	wantHealth(t, "healthz with closed storage", e.do(req{method: "GET", path: "/healthz"}), 503, `{"status":"degraded"}`)
+}
+
+// Intent: /healthz answers degraded while the database is locked, as docs/private-api.md says;
+// the release check found it answering ok (docs/release-report.md).
+func TestHealthDegradedWhileAnotherProcessHoldsTheWriteLock(t *testing.T) {
+	e := newEnv(t, nil)
+	raw, err := sql.Open("sqlite", "file:"+e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	conn, err := raw.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(context.Background(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	wantHealth(t, "while another connection holds the write lock", e.do(req{method: "GET", path: "/healthz"}), 503, `{"status":"degraded"}`)
+	if _, err := conn.ExecContext(context.Background(), "ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	wantHealth(t, "after the lock is released", e.do(req{method: "GET", path: "/healthz"}), 200, `{"status":"ok"}`)
+}
+
+// Intent: /healthz answers degraded while the volume is full, as docs/private-api.md says;
+// full means less free space than the largest message the server accepts needs.
+func TestHealthDegradedWhenTheVolumeCannotHoldTheLargestMessage(t *testing.T) {
+	// No test machine's volume has room for a message of 2^60 bytes, so its real free space reads as full.
+	e := newEnv(t, func(c *api.Config) { c.MaxBodyBytes = 1 << 60 })
+	wantHealth(t, "volume smaller than the body limit needs", e.do(req{method: "GET", path: "/healthz"}), 503, `{"status":"degraded"}`)
+}
+
+// Intent: /healthz answers ok outside those conditions: the server's own writes never read as a locked database.
+func TestHealthStaysOkWhileTheServerWrites(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	_, src := e.createIntegration(a, "Kuma", "ntfy")
+	const writers, perWriter = 4, 50
+	var wg sync.WaitGroup
+	var acked atomic.Int64
+	for w := range writers {
+		wg.Go(func() {
+			for i := range perWriter {
+				hr, _ := http.NewRequest("POST", e.ts.URL+"/api/v1/ingest", strings.NewReader(fmt.Sprintf(`{"text":"w%d-%d"}`, w, i)))
+				hr.Header.Set("Authorization", "Bearer "+src)
+				if res, err := http.DefaultClient.Do(hr); err == nil {
+					if res.StatusCode == 201 {
+						acked.Add(1)
+					}
+					res.Body.Close()
+				}
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	checks := 0
+	for writing := true; writing; {
+		select {
+		case <-done:
+			writing = false
+		default:
+			checks++
+			wantHealth(t, fmt.Sprintf("health check %d during writes", checks), e.do(req{method: "GET", path: "/healthz"}), 200, `{"status":"ok"}`)
+		}
+	}
+	if n := acked.Load(); n != writers*perWriter {
+		t.Errorf("%d of %d messages acknowledged", n, writers*perWriter)
+	}
+	if checks < 10 {
+		t.Errorf("only %d health checks ran during the writes, too few to overlap them", checks)
+	}
+}
+
+func wantHealth(t *testing.T, what string, r resp, status int, body string) {
+	t.Helper()
+	wantStatus(t, what, r, status)
+	if got := string(bytes.TrimSpace(r.Body)); got != body {
+		t.Errorf("%s: body %s, want %s", what, got, body)
 	}
 }
 

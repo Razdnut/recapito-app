@@ -4,7 +4,7 @@ This document describes the private API used by the admin web app and the [Recap
 
 ## 1. Hostnames, routing, and security boundaries
 
-- **Default private**: No anonymous send or read endpoints exist except `/healthz` (liveness only, returns no secrets or message counts).
+- **Default private**: No anonymous send or read endpoints exist except `/healthz` (health status only, returns no secrets or message counts).
 - **Recommended host split** (example hostnames):
   - `ntfy.example.com` -> ntfy receiver routes
   - `gotify.example.com` -> Gotify receiver routes
@@ -52,8 +52,9 @@ Error messages must never echo secret tokens, webhook path secrets, or raw messa
 
 - `GET /healthz`
   - Auth: none.
-  - `200 OK`: `{"status":"ok"}` when the server process and SQLite store are ready.
-  - `503 Service Unavailable`: `{"status":"degraded"}` when storage is unavailable.
+  - `200 OK`: `{"status":"ok"}` when the server process and SQLite store are ready to take a write.
+  - `503 Service Unavailable`: `{"status":"degraded"}` when storage is unavailable: the database is closed, another process holds its write lock for more than 2 seconds, or its volume has less free space than a message at the body limit needs (twice `RECAPITO_MAX_BODY_BYTES`, plus 64 KiB).
+  - The check takes the write lock and releases it without writing, so it answers within about 2 seconds. Deleting messages does not shrink the database file, so the answer stays `degraded` until space on the volume is freed.
 
 ## 4a. Shared source ingest
 

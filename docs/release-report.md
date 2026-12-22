@@ -71,14 +71,14 @@ Not covered: Telegram, WhatsApp and Apprise senders; Discord embeds beyond the f
 
 ## Reliability
 
-`scripts/release-check/reliability.sh`, 25 checks, all pass, on the image built from this tree:
+`scripts/release-check/reliability.sh`, 29 checks, all pass, on the image built from this tree:
 
-- Three rounds of killing the server with `SIGKILL` under four parallel publishers: about 800 to 1 000 acknowledged messages per round, none lost, backup passes afterwards.
-- Database locked by another process: `503` with `Retry-After` after about 5 seconds, nothing stored, recovery after release.
+- Three rounds of killing the server with `SIGKILL` under four parallel publishers: about 300 to 1 000 acknowledged messages per round, none lost, backup passes afterwards.
+- Database locked by another process: `503` with `Retry-After` after about 5 seconds, nothing stored, recovery after release. `/healthz` answers `503` `degraded` after about 2 seconds while the lock is held, and `ok` after release.
 - Stream resume with `Last-Event-ID` returns exactly the missed messages; a replay re-sends frames and the client discards repeats by id.
-- Full volume (3 MiB): `503` with `Retry-After` after 21 to 31 acknowledged messages, every acknowledged message readable, recovery after space is freed, no credential in the container log.
+- Full volume (3 MiB): `503` with `Retry-After` after 21 to 31 acknowledged messages, every acknowledged message readable, recovery after space is freed, no credential in the container log. `/healthz` answers `503` `degraded` on the full volume, and `ok` once space is freed.
 
-Finding: `/healthz` keeps answering `ok` while the database is locked or the volume is full. The deployment guide says it reports `degraded` when storage is unavailable. The check records the actual behavior; the server is unchanged.
+The first run of this check found `/healthz` answering `ok` in both faults, unlike the [health endpoint](private-api.md#4-health-endpoint) contract. The server now checks the write lock and the free space, and the check asserts both answers.
 
 ## Backup, restore, update, rollback, log masking
 
@@ -121,5 +121,4 @@ Not measured: any physical phone, vendor battery managers, radio behavior, and b
 ## Open items
 
 - Real phones: not run.
-- `/healthz` does not report storage failure (above).
 - Telegram, WhatsApp and Apprise are not receivers yet and were not tested.
