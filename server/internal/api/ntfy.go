@@ -59,42 +59,82 @@ var ntfyJSONUnsupported = []string{"attach", "filename", "delay", "email", "call
 // action kind, which would act on the sender's behalf, stays refused.
 const ntfyActionsError = "unsupported ntfy option: actions (only view actions are accepted)"
 
-// ntfyViewActionsOnly reports whether every entry of an actions option is a
-// "view" action, in the JSON form or the header form ("view, Label, URL; ..."
-// or "action=view, label=..., url=...").
-func ntfyViewActionsOnly(jsonList []byte, header string) bool {
+// ntfySplit cuts s at any rune of seps that is outside quotes. A quote opens
+// only where a value starts (after the start, "=", "," or ";"), so an
+// apostrophe inside an unquoted label does not swallow the rest.
+func ntfySplit(s, seps string) []string {
+	var parts []string
+	var quote rune
+	start := 0
+	prev := ';'
+	for i, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case (r == '"' || r == '\'') && strings.ContainsRune("=,;\n", prev):
+			quote = r
+		case strings.ContainsRune(seps, r):
+			parts = append(parts, s[start:i])
+			start = i + utf8.RuneLen(r)
+		}
+		if r != ' ' && r != '\t' {
+			prev = r
+		}
+	}
+	return append(parts, s[start:])
+}
+
+// ntfyActionKind returns the kind of one header-form action: the value of an
+// "action=" field wherever it stands, otherwise the first field when it is bare.
+func ntfyActionKind(entry string) string {
+	fields := ntfySplit(entry, ",")
+	for _, f := range fields {
+		if k, v, ok := strings.Cut(f, "="); ok && strings.EqualFold(strings.TrimSpace(k), "action") {
+			return strings.ToLower(strings.Trim(strings.TrimSpace(v), `"'`))
+		}
+	}
+	first := strings.TrimSpace(fields[0])
+	if strings.Contains(first, "=") {
+		return ""
+	}
+	return strings.ToLower(strings.Trim(first, `"'`))
+}
+
+// ntfyActionCount counts the entries of an actions option, in the JSON form
+// or the header form ("view, Label, URL; ..." or "action=view, label=...").
+// ok is false when any entry is not a view action. An empty list in either
+// spelling is zero entries, which means the option was not sent.
+func ntfyActionCount(jsonList []byte, header string) (n int, ok bool) {
+	header = strings.TrimSpace(header)
+	if jsonList == nil && strings.HasPrefix(header, "[") {
+		jsonList = []byte(header)
+	}
 	if jsonList != nil {
 		var list []struct {
 			Action string `json:"action"`
 		}
 		if json.Unmarshal(jsonList, &list) != nil {
-			return false
+			return 0, false
 		}
 		for _, a := range list {
 			if !strings.EqualFold(strings.TrimSpace(a.Action), "view") {
-				return false
+				return 0, false
 			}
 		}
-		return len(list) > 0
+		return len(list), true
 	}
-	header = strings.TrimSpace(header)
-	if strings.HasPrefix(header, "[") {
-		return ntfyViewActionsOnly([]byte(header), "")
-	}
-	entries := 0
-	for _, e := range strings.FieldsFunc(header, func(r rune) bool { return r == ';' || r == '\n' }) {
-		first, _, _ := strings.Cut(e, ",")
-		first = strings.ToLower(strings.TrimSpace(first))
-		first = strings.TrimSpace(strings.TrimPrefix(first, "action="))
-		if first == "" {
+	for _, e := range ntfySplit(header, ";\n") {
+		if strings.TrimSpace(e) == "" {
 			continue
 		}
-		if first != "view" {
-			return false
+		if ntfyActionKind(e) != "view" {
+			return 0, false
 		}
-		entries++
+		n++
 	}
-	return entries > 0
+	return n, true
 }
 
 func ntfyTruthy(v string) bool {
@@ -282,7 +322,8 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 		ntfyFail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if acts != "" && !ntfyViewActionsOnly(nil, acts) {
+	nActs, viewOnly := ntfyActionCount(nil, acts)
+	if !viewOnly {
 		ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
 		return
 	}
@@ -291,7 +332,7 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 		s.ntfyBodyError(w, err)
 		return
 	}
-	in := ntfyInput{topic: integ.Topic, notices: ntfyReceivedOptions(icon, ntfyTruthy(md), acts != "")}
+	in := ntfyInput{topic: integ.Topic, notices: ntfyReceivedOptions(icon, ntfyTruthy(md), nActs > 0)}
 	if in.title, err = ntfyPick(p, "title", "title", "x-title", "t"); err == nil {
 		if in.priority, err = ntfyPick(p, "priority", "priority", "x-priority", "prio", "p"); err == nil {
 			var tags string
@@ -363,12 +404,13 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	hasActions := false
-	if v, ok := raw["actions"]; ok && string(v) != "null" && string(v) != "[]" {
-		if !ntfyViewActionsOnly(v, "") {
+	if v, ok := raw["actions"]; ok && string(v) != "null" {
+		n, viewOnly := ntfyActionCount(v, "")
+		if !viewOnly {
 			ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
 			return
 		}
-		hasActions = true
+		hasActions = n > 0
 	}
 	var j struct {
 		Topic    string   `json:"topic"`

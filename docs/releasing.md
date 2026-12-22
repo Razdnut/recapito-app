@@ -75,6 +75,8 @@ If a job fails, fix the cause and choose **Re-run failed jobs**; the release job
 
 A pull request that changes `android/`, `scripts/release-*.sh` or the Release workflow runs the APK job as if `v0.0.0-rc.1` had been tagged. It signs with a throwaway key generated in the job, never the upload key, and writes the notes it would publish to the run's summary. The APK and notes are kept as the run's `release` artifact for seven days. The dry run publishes no image and no release.
 
+To run the release script checks, `scripts/release-test.sh` (also `make check-release`), you need bash, git, `sha256sum` and `keytool` from JDK 21: the script uses `$JAVA_HOME/bin/keytool` when `JAVA_HOME` is set and `keytool` on `PATH` otherwise. The Release workflow runs it after setting up the same JDK.
+
 To build a signed APK on your own machine, make a throwaway keystore as in step 1 above and run [`scripts/release-apk.sh`](../scripts/release-apk.sh) with the variables its header lists. [`scripts/release-test.sh`](../scripts/release-test.sh), also run by `make check-release`, checks the version and notes scripts.
 
 [Back to the documentation index](README.md)

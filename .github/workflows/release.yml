@@ -42,8 +42,6 @@ jobs:
         with:
           # The notes list the commits since the previous release tag.
           fetch-depth: 0
-      - name: Release script checks
-        run: scripts/release-test.sh
       - id: version
         name: Version from the tag
         env:
@@ -59,6 +57,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-home-cache-cleanup: true
+      # After setup-java, because the checks make throwaway keystores with keytool.
+      - name: Release script checks
+        run: scripts/release-test.sh
       - name: Signing key
         env:
           DRY_RUN: ${{ github.event_name != 'push' }}

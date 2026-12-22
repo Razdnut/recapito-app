@@ -4,7 +4,9 @@
 # previous release, grouped by Conventional Commit type).
 #
 # usage: scripts/release-test.sh
-# Needs bash, git and keytool; nothing outside a temporary directory is touched.
+# Needs bash, git, sha256sum and keytool; keytool comes from $JAVA_HOME/bin when
+# JAVA_HOME is set (the JDK 21 that docs/development.md asks for), otherwise from
+# PATH. Nothing outside a temporary directory is touched.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -175,11 +177,13 @@ fi
 # The digests come from two real throwaway keystores, so the comparison sees
 # the same hex form that release-apk.sh reads from apksigner.
 CERTCHECK="$ROOT/scripts/release-check-cert.sh"
+KEYTOOL=${JAVA_HOME:+$JAVA_HOME/bin/}keytool
+command -v "$KEYTOOL" >/dev/null || { echo "release-test: keytool not found; install JDK 21 or set JAVA_HOME" >&2; exit 1; }
 cert_of() { # keystore -> SHA-256 of its certificate, lowercase hex
-  keytool -exportcert -keystore "$1" -storepass test-only -alias k | sha256sum | cut -d' ' -f1
+  "$KEYTOOL" -exportcert -keystore "$1" -storepass test-only -alias k | sha256sum | cut -d' ' -f1
 }
 for name in a b; do
-  keytool -genkeypair -keystore "$WORK/$name.jks" -storetype PKCS12 -alias k \
+  "$KEYTOOL" -genkeypair -keystore "$WORK/$name.jks" -storetype PKCS12 -alias k \
     -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Test $name" \
     -storepass test-only -keypass test-only >/dev/null 2>&1
 done

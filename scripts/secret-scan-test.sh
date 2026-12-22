@@ -106,4 +106,11 @@ echo "RECAPITO_ADDR=127.0.0.1:8080" > "$work/repo/deploy/systemd/recapito.env"
 echo 'HttpApi("http://127.0.0.1", "rcp_dev_x")' > "$work/repo/Fixture.kt"; commit "examples"
 expect "example settings and short fixtures pass" 0
 
+new_repo
+printf 'token = "%s"\n' "$github_token" > "$work/repo/config.toml"; commit "add config"
+echo more >> "$work/repo/README.md"; commit "later"
+rm -rf "$work/shallow"; git clone -q --depth 1 "file://$work/repo" "$work/shallow"
+got=0; "$scan" "$gitleaks" "$work/shallow" > "$work/out" 2>&1 || got=$?
+if [ "$got" = 2 ] && grep -qF "shallow clone" "$work/out"; then echo "ok   shallow clone is refused"; else echo "FAIL shallow clone: exit $got"; fails=$((fails + 1)); fi
+
 [ "$fails" = 0 ] && echo "secret-scan-test: all checks passed" || { echo "secret-scan-test: $fails failed"; exit 1; }

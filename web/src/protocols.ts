@@ -28,7 +28,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "Tags / X-Tags / Ta", note: "Comma-separated tags." },
       { name: "Click / X-Click", note: "A link, shown as text." },
     ],
-    unsupported: "Attachments, delayed delivery, email and call options, and actions other than view are rejected with an error. Icon, Markdown and view actions are kept as text with a notice.",
+    unsupported: "Attachments, delayed delivery, email and call options, and actions other than view are rejected with an error. Icon, Markdown and view actions are accepted; the message text is kept as sent, and the icon URL and action details are discarded.",
     needsTopic: true,
   },
   {

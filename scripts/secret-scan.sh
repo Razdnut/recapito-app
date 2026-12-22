@@ -15,6 +15,9 @@ repo=${2:-.}
 here=$(cd "$(dirname "$0")/.." && pwd)
 config=${SECRET_SCAN_CONFIG:-$here/.gitleaks.toml}
 ignore=${SECRET_SCAN_IGNORE:-$here/.gitleaksignore}
+# A shallow clone hides older commits, so a clean scan of it proves nothing.
+[ "$(git -C "$repo" rev-parse --is-shallow-repository)" = false ] ||
+  { echo "secret-scan: $repo is a shallow clone; run git fetch --unshallow --all --tags first" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}

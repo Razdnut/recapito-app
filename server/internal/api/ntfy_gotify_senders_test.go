@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"recapito/server/internal/model"
 )
 
 // What each recorded ntfy or Gotify sender request must become once stored:
@@ -113,31 +115,64 @@ func TestNtfyStoresViewActionsIconMarkdownAndRefusesOtherActions(t *testing.T) {
 	_, cred := e.createIntegration(a, "Kuma", "ntfy")
 	auth := ntfyAuthHdr(cred)["Authorization"]
 	h := func(k, v string) map[string]string { return map[string]string{"Authorization": auth, k: v} }
-	for what, c := range map[string]struct {
+	const viewNotice = "ntfy view actions were received and not applied"
+	cases := []struct {
+		what       string
 		hdr        map[string]string
 		path, body string
 		want       int
+		text       string // stored text, when accepted
+		notice     string // stored fallback notice, "" for none
 	}{
-		"json markdown":        {ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"**x**","markdown":true}`, 200},
-		"json bad icon":        {ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","icon":"javascript:alert(1)"}`, 400},
-		"json http action":     {ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","actions":[{"action":"view","label":"a","url":"https://e.com"},{"action":"http","label":"b","url":"https://e.com"}]}`, 400},
-		"json broadcast":       {ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","actions":[{"action":"broadcast","label":"b"}]}`, 400},
-		"header view":          {h("Actions", "view, Open, https://e.com; view, Two, https://e.com/2"), "/alerts", "x", 200},
-		"header keyed view":    {h("X-Actions", "action=view, label=Open, url=https://e.com"), "/alerts", "x", 200},
-		"header http":          {h("Actions", "view, Open, https://e.com; http, Go, https://e.com"), "/alerts", "x", 400},
-		"header icon":          {h("Icon", "https://e.com/i.png"), "/alerts", "x", 200},
-		"header markdown":      {h("Markdown", "yes"), "/alerts", "x", 200},
-		"header icon not http": {h("Icon", "file:///etc/passwd"), "/alerts", "x", 400},
-	} {
+		{"json markdown", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"**x**","markdown":true}`, 200, "**x**", "ntfy markdown were received and not applied"},
+		{"json bad icon", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","icon":"javascript:alert(1)"}`, 400, "", ""},
+		{"json http action", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","actions":[{"action":"view","label":"a","url":"https://e.com"},{"action":"http","label":"b","url":"https://e.com"}]}`, 400, "", ""},
+		{"json broadcast", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"x","actions":[{"action":"broadcast","label":"b"}]}`, 400, "", ""},
+		{"json empty actions", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"e1","actions":[ ]}`, 200, "e1", ""},
+		{"json view action", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"j1","actions":[{"action":"view","label":"a","url":"https://e.com"}]}`, 200, "j1", viewNotice},
+		{"header view", h("Actions", "view, Open, https://e.com; view, Two, https://e.com/2"), "/alerts", "h1", 200, "h1", viewNotice},
+		{"header keyed view", h("X-Actions", "action=view, label=Open, url=https://e.com"), "/alerts", "h2", 200, "h2", viewNotice},
+		{"header keyed view, action last", h("Actions", "label=Open, url=https://e.com, action=view"), "/alerts", "h3", 200, "h3", viewNotice},
+		{"header quoted semicolon", h("Actions", `view, "Open; now", "https://e.com/?a=1;b=2"`), "/alerts", "h4", 200, "h4", viewNotice},
+		{"header json array", h("Actions", `[{"action":"view","label":"a","url":"https://e.com"}]`), "/alerts", "h5", 200, "h5", viewNotice},
+		{"header empty json array", h("Actions", `[]`), "/alerts", "h6", 200, "h6", ""},
+		{"header http", h("Actions", "view, Open, https://e.com; http, Go, https://e.com"), "/alerts", "x", 400, "", ""},
+		{"header keyed http", h("Actions", "label=Go, action=http, url=https://e.com"), "/alerts", "x", 400, "", ""},
+		{"header quoted http after semicolon", h("Actions", `view, "a;b", https://e.com; broadcast, c`), "/alerts", "x", 400, "", ""},
+		{"header icon", h("Icon", "https://e.com/i.png"), "/alerts", "i1", 200, "i1", "ntfy icon were received and not applied"},
+		{"header markdown", h("Markdown", "yes"), "/alerts", "m1", 200, "m1", "ntfy markdown were received and not applied"},
+		{"header icon not http", h("Icon", "file:///etc/passwd"), "/alerts", "x", 400, "", ""},
+	}
+	stored := 0
+	for _, c := range cases {
 		r := e.send("POST", c.path, c.hdr, c.body)
-		wantStatus(t, what, r, c.want)
-		if c.want == 400 && strings.Contains(what, "action") || what == "header http" {
-			if !strings.Contains(string(r.Body), "unsupported ntfy option: actions") {
-				t.Errorf("%s: error %s does not name actions", what, r.Body)
+		wantStatus(t, c.what, r, c.want)
+		got := e.stored()
+		if c.want == 400 {
+			if len(got) != stored {
+				t.Errorf("%s: refused request stored a message", c.what)
+			}
+			if strings.Contains(c.what, "action") && !strings.Contains(string(r.Body), "unsupported ntfy option: actions") {
+				t.Errorf("%s: error %s does not name actions", c.what, r.Body)
+			}
+			continue
+		}
+		stored++
+		if len(got) != stored {
+			t.Fatalf("%s: %d messages stored, want %d", c.what, len(got), stored)
+		}
+		var m *model.Message
+		for i := range got {
+			if got[i].Text == c.text {
+				m = &got[i]
 			}
 		}
-	}
-	if n := len(e.stored()); n != 5 {
-		t.Errorf("stored %d messages, want the 5 accepted requests", n)
+		if m == nil {
+			t.Errorf("%s: no stored message with text %q", c.what, c.text)
+			continue
+		}
+		if n := strings.Join(m.Metadata.FallbackNotices, "|"); n != c.notice {
+			t.Errorf("%s: notice %q, want %q", c.what, n, c.notice)
+		}
 	}
 }
