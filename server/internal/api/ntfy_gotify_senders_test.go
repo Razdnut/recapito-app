@@ -138,6 +138,7 @@ func TestNtfyStoresViewActionsIconMarkdownAndRefusesOtherActions(t *testing.T) {
 		{"header json array", h("Actions", `[{"action":"view","label":"a","url":"https://e.com"}]`), "/alerts", "h5", 200, "h5", viewNotice},
 		{"header empty json array", h("Actions", `[]`), "/alerts", "h6", 200, "h6", ""},
 		{"header escaped quote", h("Actions", `view, "Say \"hi\"; now", https://e.com`), "/alerts", "h7", 200, "h7", viewNotice},
+		{"header unquoted backslash before separator", h("Actions", `label=Back\, action=view, url=https://e.com`), "/alerts", "h9", 200, "h9", viewNotice},
 		{"header unfinished quote", h("Actions", `view, "Open, https://e.com`), "/alerts", "x", 400, "", ""},
 		{"header repeated kind, http last", h("Actions", "action=view, label=a, action=http, url=https://e.com"), "/alerts", "x", 400, "", ""},
 		{"header repeated kind, view last", h("Actions", "action=http, label=a, action=view, url=https://e.com"), "/alerts", "h8", 200, "h8", viewNotice},

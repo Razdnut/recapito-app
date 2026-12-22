@@ -63,9 +63,10 @@ const ntfyActionsError = "unsupported ntfy option: actions (only view actions ar
 
 // ntfySplit cuts s at any rune of seps that is outside quotes. A quote opens
 // only where a value starts (after the start, "=", "," or ";"), so an
-// apostrophe inside an unquoted label does not swallow the rest. A backslash
-// makes the next rune literal, so an escaped quote or separator does not
-// close or cut anything. ok is false when a quote is never closed.
+// apostrophe inside an unquoted label does not swallow the rest. Inside a
+// quoted value a backslash makes the next rune literal, so an escaped quote
+// does not close it; outside quotes a backslash is an ordinary character, as
+// in ntfy. ok is false when a quote is never closed.
 func ntfySplit(s, seps string) (parts []string, ok bool) {
 	var quote rune
 	escaped := false
@@ -73,12 +74,13 @@ func ntfySplit(s, seps string) (parts []string, ok bool) {
 	prev := ';'
 	for i, r := range s {
 		switch {
-		case escaped:
-			escaped = false
-		case r == '\\':
-			escaped = true
 		case quote != 0:
-			if r == quote {
+			switch {
+			case escaped:
+				escaped = false
+			case r == '\\':
+				escaped = true
+			case r == quote:
 				quote = 0
 			}
 		case (r == '"' || r == '\'') && strings.ContainsRune("=,;\n", prev):
