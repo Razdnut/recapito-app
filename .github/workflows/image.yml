@@ -105,9 +105,14 @@ jobs:
           cache-to: type=gha,mode=max
       - name: Published manifest lists both platforms
         if: github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          ref=ghcr.io/${{ github.repository }}:${{ steps.meta.outputs.version }}
+          # Image references must be lowercase. The metadata step lowercases the
+          # tags it pushes, but GITHUB_REPOSITORY keeps the owner's and the
+          # repository's capitals.
+          ref="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
           docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' >manifest.json
           docker buildx imagetools inspect "$ref" | tee "$GITHUB_STEP_SUMMARY"
           for arch in amd64 arm64; do
