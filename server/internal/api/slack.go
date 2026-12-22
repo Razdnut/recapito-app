@@ -46,9 +46,9 @@ func slackFail(w http.ResponseWriter, status int, kind hookError, _ []string) {
 }
 
 type slackPayload struct {
-	Text        string            `json:"text"`
-	Blocks      []json.RawMessage `json:"blocks"`
-	Props struct {
+	Text   string            `json:"text"`
+	Blocks []json.RawMessage `json:"blocks"`
+	Props  struct {
 		Card string `json:"card"`
 	} `json:"props"`
 	Attachments []struct {
