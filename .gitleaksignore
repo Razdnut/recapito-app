@@ -12,3 +12,9 @@ c2d73db05ccb4e519a99fb3945ac01774671dd04:scripts/e2e-senders.sh:curl-auth-user:1
 dea2df4ce4e75b6cb906ec873f1d533f92cc2d60:scripts/e2e-senders.sh:curl-auth-user:154
 # Password of a throwaway Gotify container that the contract test starts and removes.
 391ad0928d851d50ae97a1a04a3ed7aed62326e3:scripts/release-check/contracts.sh:curl-auth-user:147
+
+# Same reviewed fixtures under the commit IDs of the rewritten history (throwaway test passwords and a made-up value).
+a9ac3a21a3e2f0f612dca311db0566537c2bdf1c:scripts/release-check/contracts.sh:curl-auth-user:147
+5e4c38d4038fb96714c2fde5926cc5da9d397f64:scripts/proxy-smoke.sh:curl-auth-header:162
+c7cde0631b0da15296fd34de980c7a696ab58c3d:scripts/e2e-senders.sh:curl-auth-user:154
+65b573a06d5890f573edbf6578dafd27b6496ee7:server/internal/prototype/prototype_test.go:generic-api-key:85
