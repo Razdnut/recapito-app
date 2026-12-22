@@ -6,18 +6,24 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.recapito.app.MainActivity
 import dev.recapito.app.R
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
+import dev.recapito.app.net.LinkPolicy
 import dev.recapito.app.sync.ConnectionState
 import dev.recapito.app.sync.ConnectionStatus
 import dev.recapito.app.sync.MessageNotifier
 
 /** Channels and notifications. One channel per mapped priority lets the user tune each level in system settings. */
-class Notifications(private val context: Context, private val hideText: () -> Boolean = { false }) : MessageNotifier {
+class Notifications(
+    private val context: Context,
+    private val hideText: () -> Boolean = { false },
+    private val muted: (String) -> Boolean = { false },
+) : MessageNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
     fun createChannels() {
@@ -42,19 +48,23 @@ class Notifications(private val context: Context, private val hideText: () -> Bo
     fun canPost(): Boolean = manager.areNotificationsEnabled()
 
     override fun notifyNew(m: Message) {
-        if (!canPost()) return
-        val (title, text) = content(m, hideText())
+        if (!canPost() || muted(m.integrationId)) return
+        val hidden = hideText()
+        val (title, text) = content(m, hidden)
         val n = NotificationCompat.Builder(context, channelId(m.priority))
             .setSmallIcon(R.drawable.ic_stat_recapito)
                 .setColor(PINE)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText(m, hidden)))
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
-            .setContentIntent(openApp())
-            .build()
-        manager.notify(m.id.hashCode(), n)
+            .setContentIntent(openMessage(m.id))
+        for (action in actions(m, hidden)) when (action) {
+            Action.OpenLink -> n.addAction(0, "Open link", openLink(m))
+            Action.Copy -> n.addAction(0, "Copy", copy(m.id))
+        }
+        manager.notify(m.id.hashCode(), n.build())
     }
 
     fun foregroundNotification(status: ConnectionStatus): Notification =
@@ -96,6 +106,29 @@ class Notifications(private val context: Context, private val hideText: () -> Bo
         )
     }
 
+    // The request code and the data tell the system's intents apart, so each notification keeps
+    // its own message instead of all of them taking the newest one.
+    private fun openMessage(id: String): PendingIntent = PendingIntent.getActivity(
+        context, id.hashCode(),
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setData(Uri.fromParts(MESSAGE_SCHEME, id, null)),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun openLink(m: Message): PendingIntent = PendingIntent.getActivity(
+        context, m.id.hashCode(),
+        Intent(Intent.ACTION_VIEW, Uri.parse(m.clickUrl.trim())).addCategory(Intent.CATEGORY_BROWSABLE),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun copy(id: String): PendingIntent = PendingIntent.getBroadcast(
+        context, id.hashCode(),
+        Intent(context, CopyReceiver::class.java).setData(Uri.fromParts(MESSAGE_SCHEME, id, null)),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    enum class Action { OpenLink, Copy }
+
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -108,6 +141,31 @@ class Notifications(private val context: Context, private val hideText: () -> Bo
 
         /** Pine from docs/brand/README.md, the accent of the status icon. */
         const val PINE = 0xFF185743.toInt()
+
+        /** Scheme of the addresses that name a stored message inside the app's own intents. */
+        const val MESSAGE_SCHEME = "recapito-message"
+
+        /**
+         * The buttons under a message notification. With [hideText] there are none: nothing of the
+         * message may leave the app from the lock screen. A link gets a button only when the app would
+         * open it and it is short enough to be read whole above the button, see [expandedText].
+         */
+        fun actions(m: Message, hideText: Boolean): List<Action> = buildList {
+            if (hideText) return@buildList
+            if (LinkPolicy.openable(m.clickUrl) && m.clickUrl.trim().length <= MAX_BUTTON_LINK) add(Action.OpenLink)
+            add(Action.Copy)
+        }
+
+        /** The text of the opened-out notification, where the buttons are: a link's address comes first. */
+        fun expandedText(m: Message, hideText: Boolean): String {
+            val text = content(m, hideText).second
+            return if (Action.OpenLink in actions(m, hideText)) m.clickUrl.trim() + "\n" + text else text
+        }
+
+        private const val MAX_BUTTON_LINK = 200
+
+        /** What Copy puts on the clipboard, from the notification and from the message screen. */
+        fun copyText(m: Message): String = listOf(m.title, m.text).filter { it.isNotBlank() }.joinToString("\n")
 
         /** Title and text of a message notification; with [hideText] only the source is named. */
         fun content(m: Message, hideText: Boolean): Pair<String, String> =

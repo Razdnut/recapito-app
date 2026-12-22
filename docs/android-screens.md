@@ -10,6 +10,8 @@ All screens read the messages stored on the phone (at most 5000, see [Android co
 ## Privacy rules
 
 - A link opens only when you tap Open link, and only web addresses (`http`, `https`) are offered; other schemes are shown as text and not opened.
+- Tapping a notification opens its message. Expanded, it offers Copy and, for a web address of up to 200 characters, Open link, with the address written above the buttons. With hidden text there are no buttons.
+- This phone lists the sources with a switch each. A muted source raises no notification; its messages are still stored and listed.
 - Remote images are never fetched. A sender's image address is shown as text.
 - Actions a sender attaches to a message are off: they are ignored, not shown as buttons.
 - Hide message text in notifications (off by default) makes notifications name the source only; the message stays readable in the app.
