@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import dev.recapito.app.model.groupRepeats
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +125,7 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
                 is Read.Ok -> {
                     val (messages, total) = r.value
                     val today = remember(messages) { java.time.LocalDate.now() }
-                    val byDay = remember(messages) { messages.groupBy { dayOf(it) } }
+                    val byDay = remember(messages) { groupRepeats(messages).groupBy { dayOf(it.latest) } }
                     Text("Stored messages: $total", style = monoStyle(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("stored_count"))
                     LazyColumn(Modifier.weight(1f).testTag("recent_list")) {
@@ -137,7 +138,7 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
                         }
                         byDay.forEach { (day, group) ->
                             item(key = "day-${day ?: "none"}") { DayHeader(dayLabel(day, today)) }
-                            items(group, key = { it.id }) { m -> MessageRow(m, onClick = { onOpen(m.id) }) }
+                            items(group, key = { it.latest.id }) { r -> MessageRow(r.latest, count = r.count, onClick = { onOpen(r.latest.id) }) }
                         }
                     }
                 }
@@ -282,6 +283,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val unpairFailure by app.unpairFailure.collectAsState()
     val muted by app.settings.mutedSources.collectAsState()
     val quiet by app.settings.quietHours.collectAsState()
+    val silenceAlerts by app.settings.silenceAlerts.collectAsState()
     val sources by rememberRead(version) { app.store.sources() }
     val identity = remember(status.state) { app.vault.identity() }
     val stored by rememberRead(version) { app.store.count() }
@@ -321,6 +323,9 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                         { pickTime(ctx, quiet.to) { app.settings.setQuietHours(quiet.copy(to = it)) } }, Modifier.fillMaxWidth())
                 }
             }
+
+            SwitchRow("Tell me when a source goes quiet", "For sources that write every day: after 24 hours with nothing.",
+                silenceAlerts, { app.settings.setSilenceAlerts(it) }, Modifier.testTag("silence_switch"))
 
             val known = (sources as? Read.Ok)?.value.orEmpty()
             if (known.isNotEmpty()) {

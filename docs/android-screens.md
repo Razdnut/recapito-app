@@ -13,6 +13,8 @@ All screens read the messages stored on the phone (at most 5000, see [Android co
 - Tapping a notification opens its message. Expanded, it offers Copy and, for a web address of up to 200 characters, Open link, with the address written above the buttons. With hidden text there are no buttons.
 - This phone lists the sources with a switch each. A muted source raises no notification; its messages are still stored and listed.
 - Quiet hours (off by default) deliver non-urgent notifications without sound or vibration between two times of day.
+- A source that wrote on six of its last seven days and then sends nothing for 24 hours raises one "gone quiet" notification (on by default). It is checked while the phone is connected.
+- The same message repeated by a source, each within an hour of the next, is one row with a count, and one notification (not grouped when text is hidden).
 - Remote images are never fetched. A sender's image address is shown as text.
 - Actions a sender attaches to a message are off: they are ignored, not shown as buttons.
 - Hide message text in notifications (off by default) makes notifications name the source only; the message stays readable in the app.

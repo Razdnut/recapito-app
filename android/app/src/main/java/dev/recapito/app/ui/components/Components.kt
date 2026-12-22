@@ -231,7 +231,7 @@ private fun priorityWord(p: MappedPriority): String? = if (p == MappedPriority.D
 
 /** A row of at least 72 dp: time, then title, at most two lines of text, and the source with the priority word. */
 @Composable
-fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = "", onClick: (() -> Unit)? = null) {
+fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = "", count: Int = 1, onClick: (() -> Unit)? = null) {
     val c = Recapito.colors
     val urgent = m.priority == MappedPriority.URGENT
     val bold = urgent || m.priority == MappedPriority.HIGH
@@ -241,9 +241,11 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
     val word = priorityWord(m.priority)
     val accent = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant
     val titleColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-    val meta = listOfNotNull(m.sourceName.ifBlank { null }, word).joinToString(" · ")
+    val repeated = if (count > 1) "×$count" else null
+    val meta = listOfNotNull(m.sourceName.ifBlank { null }, word, repeated).joinToString(" · ")
     // TalkBack reads time, title, priority, source, whatever the visual order.
-    val spoken = listOfNotNull(time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null }).joinToString(", ")
+    val spoken = listOfNotNull(time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null },
+        if (count > 1) "repeated $count times" else null).joinToString(", ")
     val mark = c.warnContainer
     val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     Column(modifier.fillMaxWidth().then(tap).semantics(mergeDescendants = true) { contentDescription = spoken }) {

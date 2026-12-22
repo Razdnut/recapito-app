@@ -46,7 +46,27 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
         quiet.value = value
     }
 
+    private val silence = MutableStateFlow(prefs.getBoolean(SILENCE, true))
+
+    /** Whether to say when a source that writes daily stops writing. */
+    val silenceAlerts: StateFlow<Boolean> = silence
+
+    fun setSilenceAlerts(value: Boolean) {
+        prefs.edit().putBoolean(SILENCE, value).apply()
+        silence.value = value
+    }
+
+    /** True the first time it is asked about a silence, identified by the source and its last message. */
+    fun claimSilence(integrationId: String, lastReceivedAt: String): Boolean {
+        val key = SILENCE_SEEN + integrationId
+        if (prefs.getString(key, null) == lastReceivedAt) return false
+        prefs.edit().putString(key, lastReceivedAt).apply()
+        return true
+    }
+
     private companion object {
+        const val SILENCE = "silence_alerts"
+        const val SILENCE_SEEN = "silence_seen_"
         const val QUIET = "quiet_hours"
         const val QUIET_FROM = "quiet_from"
         const val QUIET_TO = "quiet_to"

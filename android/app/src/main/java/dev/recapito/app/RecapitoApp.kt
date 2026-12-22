@@ -12,7 +12,9 @@ import dev.recapito.app.data.Credentials
 import dev.recapito.app.data.VaultUnavailableException
 import dev.recapito.app.net.Backoff
 import dev.recapito.app.net.HttpApi
+import dev.recapito.app.model.groupRepeats
 import dev.recapito.app.notify.Notifications
+import dev.recapito.app.notify.silentSources
 import dev.recapito.app.sync.ConnectionLoop
 import dev.recapito.app.sync.ConnectionService
 import dev.recapito.app.ui.PairOutcome
@@ -26,11 +28,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
 
 /** Process-wide holders shared by the activity and the foreground service. */
 class RecapitoApp : Application() {
@@ -39,6 +44,7 @@ class RecapitoApp : Application() {
     val settings by lazy { AppSettings(this) }
     val notifications by lazy {
         Notifications(this, hideText = { settings.hideNotificationText.value }, muted = { it in settings.mutedSources.value },
+            repeats = { m -> groupRepeats(store.query("", m.integrationId, REPEAT_WINDOW)).firstOrNull { it.latest.id == m.id } },
             quiet = { java.time.LocalTime.now().let { settings.quietHours.value.covers(it.hour * 60 + it.minute) } })
     }
     val status = MutableStateFlow(ConnectionStatus())
@@ -188,7 +194,11 @@ class RecapitoApp : Application() {
 
     private suspend fun runConnection() {
         val creds = loadCredentials() ?: return
-        ConnectionLoop(HttpApi(creds.serverUrl, creds.deviceToken), store, notifications, status).run()
+        coroutineScope {
+            val watch = launch { watchSilence() }
+            ConnectionLoop(HttpApi(creds.serverUrl, creds.deviceToken), store, notifications, status).run()
+            watch.cancel()
+        }
         if (status.value.state == ConnectionState.Revoked) {
             // The server rejected this credential for good; keeping it would make every launch and
             // every boot retry it.
@@ -196,6 +206,25 @@ class RecapitoApp : Application() {
             runCatching { notifications.cancelMessages() }
             notifications.postRevoked()
         }
+    }
+
+    // Only while connected: a phone that is offline has heard from nobody, which says nothing about
+    // the sources. The first look waits, so that the messages missed while away have arrived.
+    private suspend fun watchSilence() {
+        while (true) {
+            delay(SILENCE_CHECK_MILLIS)
+            if (!settings.silenceAlerts.value || status.value.state != ConnectionState.Connected) continue
+            runCatching {
+                silentSources(store.recent(SqlMessageStore.MAX_ROWS), Instant.now(), ZoneId.systemDefault())
+                    .filter { settings.claimSilence(it.integrationId, it.lastReceivedAt) }
+                    .forEach(notifications::postSilent)
+            }
+        }
+    }
+
+    private companion object {
+        const val SILENCE_CHECK_MILLIS = 15 * 60_000L
+        const val REPEAT_WINDOW = 200
     }
 
     // A Keystore error that may pass (for example during boot or right after an update) must not

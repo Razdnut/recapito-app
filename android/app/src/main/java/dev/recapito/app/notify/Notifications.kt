@@ -13,6 +13,7 @@ import dev.recapito.app.MainActivity
 import dev.recapito.app.R
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
+import dev.recapito.app.model.Repeats
 import dev.recapito.app.net.LinkPolicy
 import dev.recapito.app.sync.ConnectionState
 import dev.recapito.app.sync.ConnectionStatus
@@ -24,6 +25,7 @@ class Notifications(
     private val hideText: () -> Boolean = { false },
     private val muted: (String) -> Boolean = { false },
     private val quiet: () -> Boolean = { false },
+    private val repeats: (Message) -> Repeats? = { null },
 ) : MessageNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -33,6 +35,11 @@ class Notifications(
             NotificationChannel(CONNECTION_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Shows that Recapito is connected to your server."
                 setShowBadge(false)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(SILENCE_CHANNEL, "Quiet sources", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Says when a source that writes every day stops writing."
             },
         )
         for (p in MappedPriority.entries) {
@@ -52,11 +59,17 @@ class Notifications(
         if (!canPost() || muted(m.integrationId)) return
         val hidden = hideText()
         val (title, text) = content(m, hidden)
+        // A repeat updates the notification of the first one instead of adding another. With hidden
+        // text nothing would tell two groups apart, so each message keeps its own.
+        val group = if (hidden) null else repeats(m)?.takeIf { it.count > 1 }
+        val slot = (group?.oldest ?: m).id.hashCode()
         val n = NotificationCompat.Builder(context, channelId(m.priority))
             .setSmallIcon(R.drawable.ic_stat_recapito)
                 .setColor(PINE)
-            .setContentTitle(title)
+            .setContentTitle(if (group == null) title else "$title (×${group.count})")
             .setContentText(text)
+            // Repeats of an ordinary message do not ring again while the first is still showing.
+            .setOnlyAlertOnce(group != null && m.priority != MappedPriority.URGENT)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText(m, hidden)))
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
@@ -67,8 +80,27 @@ class Notifications(
             Action.OpenLink -> n.addAction(0, "Open link", openLink(m))
             Action.Copy -> n.addAction(0, "Copy", copy(m.id))
         }
-        manager.notify(m.id.hashCode(), n.build())
+        manager.notify(slot, n.build())
+        // The source is writing again, so its silence alert is out of date.
+        manager.cancel(silenceId(m.integrationId))
     }
+
+    fun postSilent(source: SilentSource) {
+        if (!canPost() || muted(source.integrationId)) return
+        val name = source.name.ifBlank { "A source" }
+        val n = NotificationCompat.Builder(context, SILENCE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_recapito)
+            .setColor(PINE)
+            .setContentTitle("$name has gone quiet")
+            .setContentText("It usually writes every day. Nothing for 24 hours.")
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .setSilent(quiet())
+            .build()
+        manager.notify(silenceId(source.integrationId), n)
+    }
+
+    private fun silenceId(integrationId: String) = "silent:$integrationId".hashCode()
 
     fun foregroundNotification(status: ConnectionStatus): Notification =
         NotificationCompat.Builder(context, CONNECTION_CHANNEL)
@@ -144,6 +176,7 @@ class Notifications(
 
         /** Pine from docs/brand/README.md, the accent of the status icon. */
         const val PINE = 0xFF185743.toInt()
+        private const val SILENCE_CHANNEL = "silence"
 
         /** Scheme of the addresses that name a stored message inside the app's own intents. */
         const val MESSAGE_SCHEME = "recapito-message"
