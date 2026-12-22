@@ -57,7 +57,7 @@ Only a tag push reads these secrets. When one is missing, the release stops at t
 
 ## Cut a release
 
-1. Check that the latest `CI` and `Container image` runs on `main` succeeded.
+1. Check that the latest `CI` and `Container image` runs on `main` succeeded, and run the [secret scan](security.md#keep-secrets-out-of-the-repository) by hand.
 2. Tag the commit on `main` and push the tag:
 
    ```bash

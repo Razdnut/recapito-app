@@ -26,7 +26,7 @@ Snapshots contain message content, settings, and credential hashes. Restrict loc
 
 ## Keep secrets out of the repository
 
-The Secret scan workflow runs gitleaks over every commit on every branch, for each pull request, each push to main and once a week. It also fails on files that usually hold keys or private data, such as .jks, .p12, .env files or SQLite databases. It reports only the rule, file, line and commit, never the matched text. To run it locally, install gitleaks 8.30.1 and run `scripts/secret-scan.sh "$(command -v gitleaks)"`.
+The secret scan runs by hand, before a release or whenever the maintainer decides; no workflow runs it. It runs gitleaks over every commit the clone can reach, on every branch and tag, so fetch them all first (`git fetch --all --tags`). It also fails on files that usually hold keys or private data, such as .jks, .p12, .env files or SQLite databases. It reports only the rule, file, line and commit, never the matched text. Install gitleaks 8.30.1 (the Linux x64 archive's SHA-256 is `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`) and run `make secret-scan`, which runs the scanner's self-test and then the scan.
 
 If it finds a real credential, revoke or rotate it first, then remove it from the files. Use Rotate key or Revoke on the integration for a source credential, revoke the phone for a device credential, and see [releasing](releasing.md) for the Android signing secrets. Removing a committed secret from history does not make it safe again: clones, forks and pull request pages keep the old commits.
 

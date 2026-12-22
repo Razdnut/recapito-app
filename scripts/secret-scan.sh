@@ -5,9 +5,9 @@
 #
 #   scripts/secret-scan.sh GITLEAKS [REPO]
 #
-# GITLEAKS is the path to a gitleaks binary (the workflow installs a pinned
-# release). REPO defaults to the current directory. Exits 1 when anything is
-# found, 2 on a usage or scanner error.
+# GITLEAKS is the path to a gitleaks binary (docs/security.md names the
+# pinned release). REPO defaults to the current directory. Exits 1 when
+# anything is found, 2 on a usage or scanner error.
 set -euo pipefail
 
 gitleaks=${1:?usage: secret-scan.sh GITLEAKS [REPO]}

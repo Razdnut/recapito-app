@@ -17,6 +17,6 @@ GitHub's signatures on squash merges do not survive the rewrite, so commits in t
 2. Turn on the GitHub setting that keeps the commit email private, and set the git identity for this project to the noreply address, so new commits do not bring the address back.
 3. Re-create the release from the new repository: build and sign the APK, publish checksums, and run the image workflow so its labels point at the new commits.
 4. Rename the old repository as an archive and keep it private. Do not rewrite or delete it in place: its pull request refs and overwritten commits keep the address on GitHub either way.
-5. After publishing, enable secret scanning, push protection and a branch rule that requires the Secret scan check, then update links and project settings that name the old repository.
+5. After publishing, enable secret scanning and push protection, then update links and project settings that name the old repository.
 
 Whether the GHCR package becomes public is a separate, irreversible choice; decide it after checking the image.

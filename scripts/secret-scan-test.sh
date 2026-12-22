@@ -51,7 +51,10 @@ expect() { # name wanted-status [text the output must hold]
 
 github_token="ghp_$(random 36 A-Za-z0-9)"
 recapito_token="rcp_src_$(random 43 A-Za-z0-9_-)"
-secrets=("$github_token" "$recapito_token")
+# gitleaks' curl-auth-user rule skips a password that starts with a lowercase
+# x as a placeholder, so the first character is never one.
+curl_password="$(random 1 A-Za-wyz0-9)$(random 23 A-Za-z0-9)"
+secrets=("$github_token" "$recapito_token" "$curl_password")
 
 new_repo
 expect "clean repository passes" 0
@@ -63,6 +66,23 @@ expect "GitHub token in a file fails, redacted" 1 "github-pat"
 new_repo
 printf 'curl -H "Authorization: Bearer %s" http://push.example.com/alerts\n' "$recapito_token" > "$work/repo/send.sh"; commit "add sender"
 expect "Recapito credential fails, redacted" 1 "recapito-credential"
+
+# A reviewed test password goes in .gitleaksignore by commit, so the entry
+# must clear that one commit and nothing added after it (docs/security.md).
+new_repo
+printf 'curl -fs -u admin:%s http://127.0.0.1:8080/application\n' "$curl_password" > "$work/repo/check.sh"; commit "add check"
+expect "password in a curl command fails, redacted" 1 "curl-auth-user"
+echo "$(git -C "$work/repo" rev-parse HEAD):check.sh:curl-auth-user:1" > "$work/reviewed"
+export SECRET_SCAN_IGNORE=$work/reviewed
+cat > "$work/repo/check.sh" <<'EOF'
+pw=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+curl -fs -u "admin:$pw" http://127.0.0.1:8080/application
+EOF
+commit "make the password at run time"
+expect "reviewed commit and a run-time password pass" 0
+printf 'curl -fs -u admin:%s http://127.0.0.1:8080/application\n' "$curl_password" > "$work/repo/check.sh"; commit "add the password back"
+expect "password added back after the reviewed commit fails" 1 "curl-auth-user"
+export SECRET_SCAN_IGNORE=$work/no-ignores
 
 new_repo
 printf 'token = "%s"\n' "$github_token" > "$work/repo/config.toml"; commit "add config"
