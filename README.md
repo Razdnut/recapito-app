@@ -5,8 +5,8 @@
   </picture>
   <p><strong>A self-hosted inbox for alerts from your tools.</strong></p>
   <p>
-    <a href="https://github.com/Razdnut/Recapito/actions/workflows/ci.yml"><img src="docs/images/badge-checks.svg" alt="CI workflow"></a>
-    <a href="https://github.com/Razdnut/Recapito/actions/workflows/image.yml"><img src="docs/images/badge-alpine.svg" alt="Alpine image workflow"></a>
+    <a href="https://github.com/Razdnut/recapito-app/actions/workflows/ci.yml"><img src="docs/images/badge-checks.svg" alt="CI workflow"></a>
+    <a href="https://github.com/Razdnut/recapito-app/actions/workflows/image.yml"><img src="docs/images/badge-alpine.svg" alt="Alpine image workflow"></a>
   </p>
   <p><a href="#quick-start">Quick start</a> · <a href="#sender-compatibility">Compatibility</a> · <a href="docs/README.md">Documentation</a> · <a href="#license">License</a> · <a href="#in-italiano">Italiano</a></p>
 </div>
@@ -19,10 +19,10 @@ Recapito receives alerts from tools that let you configure a destination URL. Po
 
 ## Quick start
 
-Try the Alpine image on your machine with Docker and Bash. The admin interface and receiver endpoints will only be reachable from the Docker host. If GHCR denies the pull, follow [registry access or local build](docs/install.md#image-access-and-local-build).
+Try the Alpine image on your machine with Docker and Bash. The admin interface and receiver endpoints will only be reachable from the Docker host. If the pull fails, follow [registry access or local build](docs/install.md#image-access-and-local-build).
 
 ```bash
-IMAGE=ghcr.io/razdnut/recapito:latest
+IMAGE=ghcr.io/razdnut/recapito-app:latest
 docker volume create recapito-data
 
 read -rsp 'Admin password (12+ characters): ' PW; echo

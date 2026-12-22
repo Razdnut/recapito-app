@@ -5,9 +5,9 @@
 #
 #   scripts/secret-scan.sh GITLEAKS [REPO]
 #
-# GITLEAKS is the path to a gitleaks binary (the workflow installs a pinned
-# release). REPO defaults to the current directory. Exits 1 when anything is
-# found, 2 on a usage or scanner error.
+# GITLEAKS is the path to a gitleaks binary (docs/security.md names the
+# pinned release). REPO defaults to the current directory. Exits 1 when
+# anything is found, 2 on a usage or scanner error.
 set -euo pipefail
 
 gitleaks=${1:?usage: secret-scan.sh GITLEAKS [REPO]}
@@ -15,6 +15,9 @@ repo=${2:-.}
 here=$(cd "$(dirname "$0")/.." && pwd)
 config=${SECRET_SCAN_CONFIG:-$here/.gitleaks.toml}
 ignore=${SECRET_SCAN_IGNORE:-$here/.gitleaksignore}
+# A shallow clone hides older commits, so a clean scan of it proves nothing.
+[ "$(git -C "$repo" rev-parse --is-shallow-repository)" = false ] ||
+  { echo "secret-scan: $repo is a shallow clone; run git fetch --unshallow --all --tags first" >&2; exit 2; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}

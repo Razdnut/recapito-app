@@ -14,3 +14,5 @@ Tests in `server/internal/prototype/prototype_test.go` replay these fixtures aga
 ## Sender recordings (`senders/`)
 
 Requests posted by real senders to the Discord- and Slack-format receivers, recorded by `scripts/e2e-senders.sh` through `server/cmd/hook-recorder` with the answer Recapito gave. Each file's `meta` names the sender image. Disposable secrets are replaced by `{secret}` in the path. Files whose `meta` has `injected_fault` are the recorder's own `503` answers that a sender then retried; they never reached the server and are not replayed. `TestRecordedSenderRequestsAreAnsweredAsRecorded` replays the rest. Re-recording replaces only the sender being run.
+
+The `kuma-ntfy-*`, `kuma-gotify-*` and `apprise-*` files in `senders/` are ntfy and Gotify requests from Uptime Kuma 2.5.13 and apprise 2.1.0, recorded with each sender's own code in its pinned image against a local listener. Their `response` is what Recapito must answer now, not what the listener answered; `{secret}` is the integration credential, `{basic:<user>}` a Basic value built from that user and the credential. `TestRecordedNtfyAndGotifySenders` replays them.

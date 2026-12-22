@@ -1,0 +1,23 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "axios/0.32.0",
+      "Authorization": "Bearer {secret}"
+    },
+    "body": "{\"topic\":\"alerts\",\"message\":\"Disk is back\",\"priority\":4,\"title\":\"Site Up [Uptime-Kuma]\",\"tags\":[\"green_circle\"],\"actions\":[{\"action\":\"view\",\"label\":\"Open Site\",\"url\":\"https://example.com\"}]}"
+  },
+  "response": {
+    "status": 200,
+    "body": ""
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-ntfy",
+    "sender": "uptime-kuma",
+    "protocol": "ntfy",
+    "note": "monitor back up, priority 4"
+  }
+}

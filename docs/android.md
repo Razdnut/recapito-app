@@ -16,7 +16,7 @@ The `adb` step is optional; it needs a connected emulator or a device with USB d
 
 ## Install a released APK
 
-Each [GitHub release](https://github.com/Razdnut/Recapito/releases) has `recapito-<version>.apk`, signed with the project's upload key, and a `SHA256SUMS` file. Check the download with `sha256sum -c SHA256SUMS`, then install it with `adb install -r recapito-<version>.apk`, or open the file on the device and allow installs from that source when Android asks. Later releases install over it as updates. A debug build signed on your own machine cannot update a released APK, or the reverse, until the other one is uninstalled. [Releasing](releasing.md) explains how releases are versioned and signed.
+Each [GitHub release](https://github.com/Razdnut/recapito-app/releases) has `recapito-<version>.apk`, signed with the project's upload key, and a `SHA256SUMS` file. Check the download with `sha256sum -c SHA256SUMS`, then install it with `adb install -r recapito-<version>.apk`, or open the file on the device and allow installs from that source when Android asks. Later releases install over it as updates. A debug build signed on your own machine cannot update a released APK, or the reverse, until the other one is uninstalled. [Releasing](releasing.md) explains how releases are versioned and signed.
 
 ## Pair with your server
 

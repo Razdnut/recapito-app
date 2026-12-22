@@ -35,7 +35,7 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
    - Gotify: `< 0` or `> 10` -> reject with `400` (and document that upstream Gotify 3.2.0 accepts arbitrary integers).
    - Gotify omitted priority -> `0` (`min`), `lossy: true`.
 8. **Unsupported protocol options (no silent drop)**:
-   - ntfy: `Attach`, `X-Attach`, `Filename`, `X-Filename`, `Delay`, `X-Delay`, `At`, `In`, `Actions`, `X-Actions`, `Email`, `X-Email`, `Call`, `X-Call`, `Markdown`, `X-Markdown` -> reject with explicit `400` naming the unsupported option.
+   - ntfy: `Attach`, `X-Attach`, `Filename`, `X-Filename`, `Delay`, `X-Delay`, `At`, `In`, `Email`, `X-Email`, `Call`, `X-Call`, and `Actions` entries other than `view` -> reject with explicit `400` naming the unsupported option.
    - Discord: `files`, `components`, `poll` -> reject with explicit `400` naming the unsupported feature.
    - Slack: unrecognized block types inside `blocks` -> do not drop silently; produce a readable fallback representation and record the block type in `metadata.fallback_notices`.
 

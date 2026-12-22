@@ -59,6 +59,14 @@ func TestRecordedSenderRequestsAreAnsweredAsRecorded(t *testing.T) {
 		if fx.Meta["injected_fault"] == true {
 			continue // the recorder's own 503, never reached the server
 		}
+		switch p, _ := fx.Meta["protocol"].(string); p {
+		case "ntfy", "gotify":
+			continue // TestRecordedNtfyAndGotifySenders
+		case "", "discord", "slack":
+		default:
+			t.Errorf("%s: no replay handles protocol %q", name, p)
+			continue
+		}
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, nil)
 			a := e.login()

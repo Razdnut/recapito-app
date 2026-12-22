@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "axios/0.32.0"
+    },
+    "body": "{\"topic\":\"alerts\",\"message\":\"Disk is down\",\"priority\":5,\"title\":\"Disk Down [Uptime-Kuma]\",\"tags\":[\"red_circle\"]}"
+  },
+  "response": {
+    "status": 403,
+    "body": "{\"code\":40301,\"http\":403,\"error\":\"forbidden\"}"
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-ntfy",
+    "sender": "uptime-kuma",
+    "protocol": "ntfy",
+    "note": "no username, password or token set"
+  }
+}

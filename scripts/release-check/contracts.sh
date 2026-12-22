@@ -129,7 +129,7 @@ run_ntfy() {
   case_ ntfy "malformed JSON publish on /" same -X POST "${A[@]}" -d '{"topic":' @BASE/ -- -X POST "${A[@]}" -d '{"topic":' @BASE/
   case_ ntfy "JSON publish, topic missing" differs -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/ -- -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/
   case_ ntfy "unsupported header Delay" differs -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts
-  case_ ntfy "unsupported header Actions" differs -X POST "${A[@]}" -H 'Actions: view, Open, https://example.com' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Actions: view, Open, https://example.com' -d 'x' @BASE/alerts
+  case_ ntfy "unsupported http action" differs -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts
   case_ ntfy "empty body, no title" differs -X POST "${A[@]}" @BASE/alerts -- -X POST "${A[@]}" @BASE/alerts
   case_ ntfy "oversized body (100 000 bytes)" differs -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts -- -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts
   case_ ntfy "topic with invalid characters" differs -X POST "${A[@]}" -d x '@BASE/bad%20topic' -- -X POST "${A[@]}" -d x '@BASE/bad%20topic'
@@ -142,11 +142,12 @@ run_ntfy() {
 run_gotify() {
   stop_recapito; start_recapito
   echo "== Gotify ($GOTIFY_IMAGE)"
-  local c=contracts-gotify-$$; CONTAINERS+=("$c")
-  docker run -d --name "$c" -p 127.0.0.1:$GOTIFY_PORT:80 -e GOTIFY_DEFAULTUSER_PASS=contracts-gotify-pass "$GOTIFY_IMAGE" >/dev/null
+  local c=contracts-gotify-$$ pw; CONTAINERS+=("$c")
+  pw=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+  docker run -d --name "$c" -p 127.0.0.1:$GOTIFY_PORT:80 -e GOTIFY_DEFAULTUSER_PASS="$pw" "$GOTIFY_IMAGE" >/dev/null
   for _ in $(seq 60); do curl -fs "http://127.0.0.1:$GOTIFY_PORT/health" >/dev/null && break; sleep 0.5; done
   REF_BASE=http://127.0.0.1:$GOTIFY_PORT
-  REF_TOKEN=$(curl -fs -u admin:contracts-gotify-pass -H 'Content-Type: application/json' -d '{"name":"contracts"}' "$REF_BASE/application" | jq -r .token)
+  REF_TOKEN=$(curl -fs -u "admin:$pw" -H 'Content-Type: application/json' -d '{"name":"contracts"}' "$REF_BASE/application" | jq -r .token)
   [ -n "$REF_TOKEN" ] && [ "$REF_TOKEN" != null ] || fail "no Gotify token"
   REC_TOKEN=$(new_integration contracts-gotify gotify)
   local J=(-H 'Content-Type: application/json')

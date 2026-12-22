@@ -279,7 +279,7 @@ func TestNtfyOptionsAndClearErrors(t *testing.T) {
 	}
 
 	before := len(e.storedMessages(a))
-	for _, name := range []string{"Attach", "X-Attach", "Filename", "Delay", "X-Delay", "At", "In", "Actions", "X-Actions", "Email", "X-Email", "Call", "Markdown", "X-Markdown", "Icon", "Template", "Cache", "Firebase", "UnifiedPush"} {
+	for _, name := range []string{"Attach", "X-Attach", "Filename", "Delay", "X-Delay", "At", "In", "Email", "X-Email", "Call", "Template", "Cache", "Firebase", "UnifiedPush"} {
 		r := e.send("POST", "/alerts", h(map[string]string{name: "value"}), "hello")
 		wantStatus(t, name, r, 400)
 		if !strings.Contains(string(r.Body), strings.ToLower(name)) {
@@ -337,7 +337,7 @@ func TestNtfyJSONPublish(t *testing.T) {
 		t.Errorf("answer %s", r.Body)
 	}
 	wantStatus(t, "other topic", e.send("POST", "/", hdr, `{"topic":"elsewhere","message":"x"}`), 403)
-	wantStatus(t, "actions", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","actions":[{"action":"view","label":"a","url":"https://e.com"}]}`), 400)
+	wantStatus(t, "http action", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","actions":[{"action":"http","label":"a","url":"https://e.com"}]}`), 400)
 	wantStatus(t, "attach", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","attach":"https://e.com/a.png"}`), 400)
 	wantStatus(t, "not json", e.send("POST", "/", hdr, `hello`), 400)
 	wantStatus(t, "priority 7", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","priority":7}`), 400)

@@ -4,7 +4,9 @@
 # previous release, grouped by Conventional Commit type).
 #
 # usage: scripts/release-test.sh
-# Needs bash and git; nothing outside a temporary directory is touched.
+# Needs bash, git, sha256sum and keytool; keytool comes from $JAVA_HOME/bin when
+# JAVA_HOME is set (the JDK 21 that docs/development.md asks for), otherwise from
+# PATH. Nothing outside a temporary directory is touched.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -169,6 +171,28 @@ if out=$(notes v9.9.9 2>&1); then
 else
   ok "notes for a missing tag are refused"
 fi
+
+# --- release-check-cert.sh ---------------------------------------------------
+
+# The digests come from two real throwaway keystores, so the comparison sees
+# the same hex form that release-apk.sh reads from apksigner.
+CERTCHECK="$ROOT/scripts/release-check-cert.sh"
+KEYTOOL=${JAVA_HOME:+$JAVA_HOME/bin/}keytool
+command -v "$KEYTOOL" >/dev/null || { echo "release-test: keytool not found; install JDK 21 or set JAVA_HOME" >&2; exit 1; }
+cert_of() { # keystore -> SHA-256 of its certificate, lowercase hex
+  "$KEYTOOL" -exportcert -keystore "$1" -storepass test-only -alias k | sha256sum | cut -d' ' -f1
+}
+for name in a b; do
+  "$KEYTOOL" -genkeypair -keystore "$WORK/$name.jks" -storetype PKCS12 -alias k \
+    -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Test $name" \
+    -storepass test-only -keypass test-only >/dev/null 2>&1
+done
+cert_a=$(cert_of "$WORK/a.jks")
+cert_b=$(cert_of "$WORK/b.jks")
+if "$CERTCHECK" "$cert_a" "$cert_a" 2>/dev/null; then ok "release-check-cert accepts the expected certificate"; else fail "release-check-cert refused the expected certificate"; fi
+if "$CERTCHECK" "$cert_a" "$cert_b" 2>/dev/null; then fail "release-check-cert accepted another certificate"; else ok "release-check-cert refuses another certificate"; fi
+if "$CERTCHECK" "" "$cert_b" 2>/dev/null; then ok "release-check-cert skips the comparison on a dry run"; else fail "release-check-cert refused a dry run"; fi
+if "$CERTCHECK" "not-a-digest" "$cert_b" 2>/dev/null; then fail "release-check-cert accepted a malformed expected digest"; else ok "release-check-cert refuses a malformed expected digest"; fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures release script check(s) failed" >&2

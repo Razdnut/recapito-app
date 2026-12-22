@@ -45,15 +45,146 @@ func ntfyFail(w http.ResponseWriter, status int, msg string) {
 // what the sender believes it asked for (a delay, an attachment, an action button).
 var ntfyUnsupported = []string{
 	"attach", "x-attach", "a", "filename", "x-filename", "file", "f",
-	"delay", "x-delay", "at", "in", "actions", "x-actions",
+	"delay", "x-delay", "at", "in",
 	"email", "x-email", "e-mail", "mail", "e", "call", "x-call",
-	"markdown", "x-markdown", "md", "icon", "x-icon",
 	"template", "x-template", "tpl", "cache", "x-cache", "firebase", "x-firebase",
 	"unifiedpush", "x-unifiedpush", "up", "sequence-id", "x-sequence-id",
 }
 
 // ntfyJSONUnsupported are the JSON-publish fields matching ntfyUnsupported.
-var ntfyJSONUnsupported = []string{"attach", "filename", "delay", "actions", "email", "call", "markdown", "icon", "template", "sequence_id"}
+var ntfyJSONUnsupported = []string{"attach", "filename", "delay", "email", "call", "template", "sequence_id"}
+
+// Icon, markdown and view actions are accepted (Uptime Kuma sends a view
+// action for every monitor with a URL). The text is stored as sent, the icon
+// URL and action details are discarded, and the message's metadata records a
+// fallback notice. Any other action kind, which would act on the sender's
+// behalf, stays refused.
+const ntfyActionsError = "unsupported ntfy option: actions (only view actions are accepted)"
+
+// ntfySplit cuts s at any rune of seps that is outside quotes. A quote opens
+// only where a value starts (after the start, "=", "," or ";"), so an
+// apostrophe inside an unquoted label does not swallow the rest. Inside a
+// quoted value a backslash makes the next rune literal, so an escaped quote
+// does not close it; outside quotes a backslash is an ordinary character, as
+// in ntfy. ok is false when a quote is never closed.
+func ntfySplit(s, seps string) (parts []string, ok bool) {
+	var quote rune
+	escaped := false
+	start := 0
+	prev := ';'
+	for i, r := range s {
+		switch {
+		case quote != 0:
+			switch {
+			case escaped:
+				escaped = false
+			case r == '\\':
+				escaped = true
+			case r == quote:
+				quote = 0
+			}
+		case (r == '"' || r == '\'') && strings.ContainsRune("=,;\n", prev):
+			quote = r
+		case strings.ContainsRune(seps, r):
+			parts = append(parts, s[start:i])
+			start = i + utf8.RuneLen(r)
+		}
+		if r != ' ' && r != '\t' {
+			prev = r
+		}
+	}
+	return append(parts, s[start:]), quote == 0
+}
+
+// ntfyActionKind returns the kind of one header-form action: the value of the
+// last "action=" field, which wins as in ntfy when a kind is repeated,
+// otherwise the first field when it is bare. ok is false for an unfinished quote.
+func ntfyActionKind(entry string) (kind string, ok bool) {
+	fields, ok := ntfySplit(entry, ",")
+	if !ok {
+		return "", false
+	}
+	named := false
+	for _, f := range fields {
+		if k, v, has := strings.Cut(f, "="); has && strings.EqualFold(strings.TrimSpace(k), "action") {
+			kind, named = strings.ToLower(strings.Trim(strings.TrimSpace(v), `"'`)), true
+		}
+	}
+	if named {
+		return kind, true
+	}
+	first := strings.TrimSpace(fields[0])
+	if strings.Contains(first, "=") {
+		return "", true
+	}
+	return strings.ToLower(strings.Trim(first, `"'`)), true
+}
+
+// ntfyActionCount counts the entries of an actions option, in the JSON form
+// or the header form ("view, Label, URL; ..." or "action=view, label=...").
+// ok is false when any entry is not a view action. An empty list in either
+// spelling is zero entries, which means the option was not sent.
+func ntfyActionCount(jsonList []byte, header string) (n int, ok bool) {
+	header = strings.TrimSpace(header)
+	if jsonList == nil && strings.HasPrefix(header, "[") {
+		jsonList = []byte(header)
+	}
+	if jsonList != nil {
+		var list []struct {
+			Action string `json:"action"`
+		}
+		if json.Unmarshal(jsonList, &list) != nil {
+			return 0, false
+		}
+		for _, a := range list {
+			if !strings.EqualFold(strings.TrimSpace(a.Action), "view") {
+				return 0, false
+			}
+		}
+		return len(list), true
+	}
+	entries, ok := ntfySplit(header, ";\n")
+	if !ok {
+		return 0, false
+	}
+	for _, e := range entries {
+		if strings.TrimSpace(e) == "" {
+			continue
+		}
+		if kind, ok := ntfyActionKind(e); !ok || kind != "view" {
+			return 0, false
+		}
+		n++
+	}
+	return n, true
+}
+
+func ntfyTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "yes", "true", "y":
+		return true
+	}
+	return false
+}
+
+// ntfyReceivedOptions builds the fallback notice for options that were
+// accepted and not applied; it names only what the sender really sent.
+func ntfyReceivedOptions(icon string, markdown, actions bool) []string {
+	var got []string
+	if icon != "" {
+		got = append(got, "icon")
+	}
+	if markdown {
+		got = append(got, "markdown")
+	}
+	if actions {
+		got = append(got, "view actions")
+	}
+	if len(got) == 0 {
+		return nil
+	}
+	return []string{"ntfy " + strings.Join(got, ", ") + " were received and not applied"}
+}
 
 const (
 	maxTags    = 20
@@ -160,6 +291,7 @@ func ntfyPick(p map[string][]string, option string, aliases ...string) (string, 
 type ntfyInput struct {
 	topic, title, message, priority, click string
 	tags                                   []string
+	notices                                []string
 }
 
 func splitTags(raw string) []string {
@@ -193,12 +325,36 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	icon, err := ntfyPick(p, "icon", "icon", "x-icon")
+	if err != nil {
+		ntfyFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if icon != "" && !safeHTTPURL(icon) {
+		ntfyFail(w, http.StatusBadRequest, "invalid icon URL: only http and https URLs are allowed")
+		return
+	}
+	md, err := ntfyPick(p, "markdown", "markdown", "x-markdown", "md")
+	if err != nil {
+		ntfyFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	acts, err := ntfyPick(p, "actions", "actions", "x-actions", "action")
+	if err != nil {
+		ntfyFail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	nActs, viewOnly := ntfyActionCount(nil, acts)
+	if !viewOnly {
+		ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
+		return
+	}
 	body, err := s.readBody(w, r)
 	if err != nil {
 		s.ntfyBodyError(w, err)
 		return
 	}
-	in := ntfyInput{topic: integ.Topic}
+	in := ntfyInput{topic: integ.Topic, notices: ntfyReceivedOptions(icon, ntfyTruthy(md), nActs > 0)}
 	if in.title, err = ntfyPick(p, "title", "title", "x-title", "t"); err == nil {
 		if in.priority, err = ntfyPick(p, "priority", "priority", "x-priority", "prio", "p"); err == nil {
 			var tags string
@@ -255,6 +411,29 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var icon string
+	var markdown bool
+	if v, ok := raw["icon"]; ok && string(v) != "null" {
+		if json.Unmarshal(v, &icon) != nil || (icon != "" && !safeHTTPURL(icon)) {
+			ntfyFail(w, http.StatusBadRequest, "invalid icon URL: only http and https URLs are allowed")
+			return
+		}
+	}
+	if v, ok := raw["markdown"]; ok && string(v) != "null" {
+		if json.Unmarshal(v, &markdown) != nil {
+			ntfyFail(w, http.StatusBadRequest, "invalid JSON field type: markdown must be true or false")
+			return
+		}
+	}
+	hasActions := false
+	if v, ok := raw["actions"]; ok && string(v) != "null" {
+		n, viewOnly := ntfyActionCount(v, "")
+		if !viewOnly {
+			ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
+			return
+		}
+		hasActions = n > 0
+	}
 	var j struct {
 		Topic    string   `json:"topic"`
 		Message  string   `json:"message"`
@@ -271,7 +450,8 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		s.ntfyDeny(w, r)
 		return
 	}
-	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click}
+	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click,
+		notices: ntfyReceivedOptions(icon, markdown, hasActions)}
 	if j.Priority != nil {
 		in.priority = strconv.Itoa(*j.Priority)
 	}
@@ -330,7 +510,7 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		Title:    title,
 		Text:     in.message,
 		Priority: prio,
-		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click},
+		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click, FallbackNotices: in.notices},
 	}, tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {

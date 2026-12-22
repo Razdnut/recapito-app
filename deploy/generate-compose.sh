@@ -28,7 +28,7 @@ with your values filled in, and prepares the data folder.
   --out DIR       Folder to write into (default: ./recapito).
   --version TAG   Image tag (default: latest, which follows the main branch).
   --image NAME    Image name without the tag
-                  (default: ghcr.io/razdnut/recapito).
+                  (default: ghcr.io/razdnut/recapito-app).
   --force         Replace compose.yaml and Caddyfile if OUT already has them.
                   The data folder is never emptied.
   -h, --help      Show this help.
@@ -37,7 +37,7 @@ EOF
 
 die() { echo "generate-compose.sh: $*" >&2; exit 1; }
 
-DOMAIN='' PORT=443 DATA='' OUT=recapito VERSION=latest IMAGE=ghcr.io/razdnut/recapito FORCE=''
+DOMAIN='' PORT=443 DATA='' OUT=recapito VERSION=latest IMAGE=ghcr.io/razdnut/recapito-app FORCE=''
 while [ $# -gt 0 ]; do
   case $1 in
     -h | --help) usage; exit 0 ;;

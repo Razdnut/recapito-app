@@ -11,6 +11,9 @@
 #   RECAPITO_ANDROID_KEYSTORE_PASSWORD  its password
 #   RECAPITO_ANDROID_KEY_ALIAS          the key's alias in it
 #   RECAPITO_ANDROID_KEY_PASSWORD       the key's password
+# RECAPITO_EXPECTED_CERT_SHA256, when set, is the certificate digest the APK
+# must be signed with; any other certificate fails the script before it writes
+# OUT_DIR. The Release workflow sets it on tag pushes only.
 # Writes OUT_DIR/recapito-VERSION.apk and OUT_DIR/SHA256SUMS, then prints
 # key=value lines, ready for $GITHUB_OUTPUT: apk (the file name) and
 # cert_sha256 (the signing certificate's SHA-256 digest).
@@ -55,6 +58,7 @@ certs=$("$tools/apksigner" verify --print-certs "$built") || fail "apksigner rej
 cert=$(sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: \([0-9a-f]\{64\}\)$/\1/p' <<<"$certs" | sort -u)
 [ -n "$cert" ] || fail "apksigner printed no signing certificate: $certs"
 [[ $cert != *$'\n'* ]] || fail "the APK is signed by more than one certificate: $certs"
+"$ROOT/scripts/release-check-cert.sh" "${RECAPITO_EXPECTED_CERT_SHA256:-}" "$cert" || exit 1
 
 apk="recapito-$version.apk"
 mkdir -p "$out"

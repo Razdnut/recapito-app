@@ -7,7 +7,7 @@ A release is cut by pushing a version tag. The [Release workflow](../.github/wor
 | `recapito-0.2.0.apk`, signed with the project's upload key | Attached to the GitHub release |
 | `SHA256SUMS` for the APK | Attached to the GitHub release |
 | Release notes: install pointers, the APK's signing certificate digest, and the commits since the previous release grouped by type | The GitHub release's description |
-| Image tags `0.2.0`, `0.2` and `sha-<commit>` for `linux/amd64` and `linux/arm64` | `ghcr.io/razdnut/recapito` |
+| Image tags `0.2.0`, `0.2` and `sha-<commit>` for `linux/amd64` and `linux/arm64` | `ghcr.io/razdnut/recapito-app` |
 
 `latest` keeps following `main`, as described in [install](install.md#image-access-and-local-build).
 
@@ -33,7 +33,7 @@ For that order to hold, `MINOR` and `PATCH` must stay below 100 and `N` below 99
 
 ## Set up the signing key once
 
-Every APK of a release is signed with the same upload key. Android refuses to install an update signed with a different key, so people who installed an earlier APK would have to uninstall it, losing the app's data, before installing one signed with a new key. Create the key once and keep it.
+Every APK of a release is signed with the same upload key. Android refuses to install an update signed with a different key, so people who installed an earlier APK would have to uninstall it, losing the app's data, before installing one signed with a new key. Create the key once and keep it. On a tag push, [`scripts/release-apk.sh`](../scripts/release-apk.sh) compares the APK's certificate digest with the one the Release workflow expects and stops before any release or image tag is published when they differ. The container image job waits for the APK job for the same reason.
 
 1. Create the keystore with a JDK's `keytool`, outside the repository. It asks for a password; for a PKCS12 keystore, the key uses the same password.
 
@@ -57,7 +57,7 @@ Only a tag push reads these secrets. When one is missing, the release stops at t
 
 ## Cut a release
 
-1. Check that the latest `CI` and `Container image` runs on `main` succeeded.
+1. Check that the latest `CI` and `Container image` runs on `main` succeeded, and run the [secret scan](security.md#keep-secrets-out-of-the-repository) by hand.
 2. Tag the commit on `main` and push the tag:
 
    ```bash
@@ -74,6 +74,8 @@ If a job fails, fix the cause and choose **Re-run failed jobs**; the release job
 ## Dry runs on pull requests
 
 A pull request that changes `android/`, `scripts/release-*.sh` or the Release workflow runs the APK job as if `v0.0.0-rc.1` had been tagged. It signs with a throwaway key generated in the job, never the upload key, and writes the notes it would publish to the run's summary. The APK and notes are kept as the run's `release` artifact for seven days. The dry run publishes no image and no release.
+
+To run the release script checks, `scripts/release-test.sh` (also `make check-release`), you need bash, git, `sha256sum` and `keytool` from JDK 21: the script uses `$JAVA_HOME/bin/keytool` when `JAVA_HOME` is set and `keytool` on `PATH` otherwise. The Release workflow runs it after setting up the same JDK.
 
 To build a signed APK on your own machine, make a throwaway keystore as in step 1 above and run [`scripts/release-apk.sh`](../scripts/release-apk.sh) with the variables its header lists. [`scripts/release-test.sh`](../scripts/release-test.sh), also run by `make check-release`, checks the version and notes scripts.
 
