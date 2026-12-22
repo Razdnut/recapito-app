@@ -22,4 +22,4 @@ On **Phones**, select **Create pairing code** to get a QR code, server address, 
 
 ## Settings and security
 
-Retention, storage limits, and clearing history are available through the [admin API](private-api.md#64-messages-and-retention), not an admin screen. The web app keeps the CSRF token and one-time integration credential in memory rather than persistent browser storage. Received titles, text, and links are displayed as text, not executable markup. See [security](security.md) for deployment precautions and rotation guidance.
+On **Settings**, choose how long the server keeps messages (7 days by default) and how much space they may use (256 MiB by default). A lower value deletes the messages beyond it at once, so the page asks first. Clearing the whole history is available through the [admin API](private-api.md#64-messages-and-retention), not an admin screen. The web app keeps the CSRF token and one-time integration credential in memory rather than persistent browser storage. Received titles, text, and links are displayed as text, not executable markup. See [security](security.md) for deployment precautions and rotation guidance.

@@ -150,7 +150,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
       "oldest_available_cursor": 10
     }
     ```
-  - **Cursor gap semantics**: If `after_cursor > 0` and `after_cursor < oldest_available_cursor - 1` (because older messages expired under the 12-hour retention window or space limit), the server sets `"gap_detected": true` so the client can surface that older notifications expired before catch-up.
+  - **Cursor gap semantics**: If `after_cursor > 0` and `after_cursor < oldest_available_cursor - 1` (because older messages expired under the retention window or space limit), the server sets `"gap_detected": true` so the client can surface that older notifications expired before catch-up.
 
 ### 5.4 Real-time event stream
 
@@ -200,7 +200,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 
 - `DELETE /api/v1/admin/messages/{id}` — manually deletes a single message.
 - `DELETE /api/v1/admin/messages` — manually clears message history.
-- `GET /api/v1/admin/settings` — returns `retention_hours` (default `12`) and `max_storage_bytes`.
+- `GET /api/v1/admin/settings` — returns `retention_hours` (default `168`, 7 days) and `max_storage_bytes`.
 - `PATCH /api/v1/admin/settings` — updates retention duration and storage limit.
 
 ## 7. Limits and abuse protection

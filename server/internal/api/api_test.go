@@ -639,7 +639,7 @@ func TestListMessagesGapAndFilters(t *testing.T) {
 	_, slack := e.createIntegration(a, "S", "slack")
 	_, dev := e.pairDevice(a, "Pixel")
 	e.ingest(ntfy, "", "n1")
-	e.clk.Advance(13 * time.Hour)
+	e.clk.Advance(8 * 24 * time.Hour)
 	e.ingest(slack, "", "s1")
 	e.ingest(ntfy, "", "n2")
 	if n, err := e.st.Prune(context.Background()); err != nil || n != 1 {
@@ -669,8 +669,8 @@ func TestAdminSettingsAndManualDelete(t *testing.T) {
 	a := e.login()
 	_, src := e.createIntegration(a, "Kuma", "ntfy")
 	r := e.do(a.req("GET", "/api/v1/admin/settings", nil)).json(t)
-	if r["retention_hours"] != float64(12) {
-		t.Errorf("default retention_hours = %v, want 12", r["retention_hours"])
+	if r["retention_hours"] != float64(168) {
+		t.Errorf("default retention_hours = %v, want 168", r["retention_hours"])
 	}
 	wantStatus(t, "retention 0", e.do(a.req("PATCH", "/api/v1/admin/settings", map[string]int{"retention_hours": 0})), 400)
 	wantStatus(t, "storage too small", e.do(a.req("PATCH", "/api/v1/admin/settings", map[string]int{"max_storage_bytes": 10})), 400)

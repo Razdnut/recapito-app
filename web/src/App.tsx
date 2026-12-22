@@ -5,6 +5,7 @@ import { Devices } from "./Devices";
 import { IntegrationDetail } from "./IntegrationDetail";
 import { Integrations } from "./Integrations";
 import { Login } from "./Login";
+import { SettingsPage } from "./SettingsPage";
 
 function useHash(): [string, (h: string) => void] {
   const [hash, setHash] = useState(() => window.location.hash.replace(/^#/, "") || "/");
@@ -44,6 +45,7 @@ export function App() {
 
   const integrationId = /^\/integrations\/(.+)$/.exec(hash)?.[1];
   const onPhones = hash === "/phones";
+  const onSettings = hash === "/settings";
   return (
     <>
       <header className="top">
@@ -51,11 +53,14 @@ export function App() {
           <Brand />
         </strong>
         <nav aria-label="Main">
-          <a href="#/" aria-current={!onPhones ? "page" : undefined}>
+          <a href="#/" aria-current={!onPhones && !onSettings ? "page" : undefined}>
             Integrations
           </a>
           <a href="#/phones" aria-current={onPhones ? "page" : undefined}>
             Phones
+          </a>
+          <a href="#/settings" aria-current={onSettings ? "page" : undefined}>
+            Settings
           </a>
         </nav>
         <span className="who">{user}</span>
@@ -66,6 +71,8 @@ export function App() {
       <main>
         {onPhones ? (
           <Devices />
+        ) : onSettings ? (
+          <SettingsPage />
         ) : integrationId ? (
           <IntegrationDetail key={integrationId} id={decodeURIComponent(integrationId)} onGone={() => go("/")} />
         ) : (

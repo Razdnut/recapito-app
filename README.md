@@ -15,7 +15,7 @@ Recapito receives alerts from tools that let you configure a destination URL. Po
 
 - **One server:** The Go binary embeds the admin web app and stores messages in a local SQLite database. Run it on its own or in the Alpine image for `linux/amd64` and `linux/arm64`.
 - **Credentials per integration:** Create or disable a sender, rotate its credential, and review its recent deliveries from the browser.
-- **Storage you control:** Set retention through the admin API, take consistent snapshots while the server is running, and restore them with the same executable.
+- **Storage you control:** Choose how long messages are kept and how much space they use, take consistent snapshots while the server is running, and restore them with the same executable.
 
 ## Quick start
 

@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Integration, Message } from "./api";
+import type { Integration, Message, Settings } from "./api";
 
 interface Call {
   method: string;
@@ -14,11 +14,12 @@ interface Call {
 
 // A stand-in for the server's admin API shapes (docs/private-api.md section 6),
 // with the failures the real server produces.
-function fakeServer(opts: { loggedIn?: boolean; messages?: Message[] } = {}) {
+function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?: Settings } = {}) {
   const calls: Call[] = [];
   let loggedIn = opts.loggedIn ?? false;
   const integrations: Integration[] = [];
   const messages = opts.messages ?? [];
+  let settings = opts.settings ?? { retention_hours: 168, max_storage_bytes: 268435456 };
   let n = 0;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const mk = (name: string, protocol: Integration["protocol"], topic?: string): Integration => ({
@@ -51,6 +52,10 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[] } = {}) {
       if (m[2] === "/test") return json(201, { id: "msg_t", cursor: 1 });
       if (method === "DELETE") return new Response(null, { status: 204 });
       return json(200, { integration: i });
+    }
+    if (path === "/api/v1/admin/settings") {
+      if (method === "PATCH") settings = { ...settings, ...body };
+      return json(200, settings);
     }
     if (path.startsWith("/api/v1/messages")) return json(200, { messages, has_more: false });
     if (path === "/api/v1/admin/devices") return json(200, { devices: [{ id: "dev_1", name: "Pixel 9", platform: "android", created_at: "2026-12-21T08:00:00Z", last_seen_at: "2026-12-21T08:05:00Z", connected: true }] });
@@ -224,5 +229,73 @@ describe("phones", () => {
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Confirm revoke Pixel 9" }));
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/v1/admin/devices/dev_1"));
+  });
+});
+
+describe("settings", () => {
+  const patches = (calls: Call[]) => calls.filter((c) => c.method === "PATCH" && c.path === "/api/v1/admin/settings");
+  async function open(settings?: Settings) {
+    const { calls } = fakeServer({ loggedIn: true, settings });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Settings" }));
+    const duration = (await screen.findByLabelText("Keep messages for")) as HTMLInputElement;
+    const size = screen.getByLabelText("Storage limit (MiB)") as HTMLInputElement;
+    const set = async (el: HTMLInputElement, v: string) => {
+      await user.clear(el);
+      await user.type(el, v);
+    };
+    return { calls, user, duration, size, set, save: () => user.click(screen.getByRole("button", { name: "Save settings" })) };
+  }
+
+  it("shows the policy and sends only what changed", async () => {
+    const { calls, duration, size, set, save } = await open();
+    expect([duration.value, size.value]).toEqual(["7", "256"]);
+    await set(duration, "14");
+    await save();
+    expect((await screen.findByRole("status")).textContent).toBe("Settings saved.");
+    expect(patches(calls).map((c) => c.body)).toEqual([{ retention_hours: 336 }]);
+    expect(patches(calls)[0].csrf).toBe("csrf-1");
+  });
+
+  it("asks before a change that deletes messages", async () => {
+    const { calls, user, size, set, save } = await open();
+    await set(size, "64");
+    await save();
+    expect(patches(calls)).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Save and delete" }));
+    await screen.findByRole("status");
+    expect(patches(calls).map((c) => c.body)).toEqual([{ max_storage_bytes: 67108864 }]);
+  });
+
+  it("asks when the unit makes the time shorter", async () => {
+    const { calls, user, save } = await open();
+    await user.selectOptions(screen.getByLabelText("Unit"), "hours");
+    await save();
+    expect(patches(calls)).toEqual([]);
+    expect(screen.getByRole("button", { name: "Save and delete" })).toBeTruthy();
+  });
+
+  it("refuses values the server would refuse, without sending them", async () => {
+    const { calls, duration, size, set, save } = await open();
+    for (const v of ["0", "366", "1.5", "x"]) {
+      await set(duration, v);
+      await save();
+      expect(screen.getByRole("alert").textContent).toContain("from 1 hour to 365 days");
+    }
+    await set(duration, "7");
+    await set(size, "0");
+    await save();
+    expect(screen.getByRole("alert").textContent).toContain("at least 1");
+    expect(patches(calls)).toEqual([]);
+  });
+
+  it("keeps a limit set to the byte through the API when only the time changes", async () => {
+    const { calls, duration, size, set, save } = await open({ retention_hours: 12, max_storage_bytes: 1500000 });
+    expect([duration.value, size.value]).toEqual(["12", "1.43"]);
+    await set(duration, "13");
+    await save();
+    await screen.findByRole("status");
+    expect(patches(calls).map((c) => c.body)).toEqual([{ retention_hours: 13 }]);
   });
 });

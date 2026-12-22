@@ -126,19 +126,19 @@ func TestCredentialsStoredHashedOnly(t *testing.T) {
 	}
 }
 
-// Intent: "12-hour default retention".
-func TestRetentionDefaultsToTwelveHours(t *testing.T) {
+// Intent: messages are kept for 7 days unless the admin chose otherwise.
+func TestRetentionDefaultsToSevenDays(t *testing.T) {
 	st, clk, _ := newStore(t)
 	ctx := context.Background()
 	integ, _, _ := st.CreateIntegration(ctx, "Kuma", "ntfy", "alerts")
 	set, _ := st.Settings(ctx)
-	if set.RetentionHours != 12 {
-		t.Fatalf("default retention = %d, want 12", set.RetentionHours)
+	if set.RetentionHours != 168 {
+		t.Fatalf("default retention = %d, want 168", set.RetentionHours)
 	}
 	old, _ := st.InsertMessage(ctx, msgFor(integ, "old"))
-	clk.advance(11*time.Hour + 30*time.Minute)
+	clk.advance(167*time.Hour + 30*time.Minute)
 	young, _ := st.InsertMessage(ctx, msgFor(integ, "young"))
-	clk.advance(31 * time.Minute) // old is now 12h01m, young is 31m
+	clk.advance(31 * time.Minute) // old is now 168h01m, young is 31m
 	n, err := st.Prune(ctx)
 	if err != nil || n != 1 {
 		t.Fatalf("Prune = %d, %v; want 1 deleted", n, err)
@@ -148,9 +148,9 @@ func TestRetentionDefaultsToTwelveHours(t *testing.T) {
 		t.Fatalf("remaining = %+v, want only %s (old %s)", page.Messages, young.ID, old.ID)
 	}
 	// A message just inside the window stays.
-	clk.advance(11*time.Hour + 28*time.Minute) // young is 11h59m
+	clk.advance(167*time.Hour + 28*time.Minute) // young is 167h59m
 	if n, _ := st.Prune(ctx); n != 0 {
-		t.Fatalf("pruned a message younger than 12h")
+		t.Fatalf("pruned a message younger than 7 days")
 	}
 	// Retention is configurable.
 	three := 3
@@ -160,6 +160,28 @@ func TestRetentionDefaultsToTwelveHours(t *testing.T) {
 	page, _ = st.List(ctx, MessageFilter{})
 	if len(page.Messages) != 0 {
 		t.Fatalf("shortening retention to 3h kept %d messages", len(page.Messages))
+	}
+}
+
+// Intent: the default changed from 12 hours after 0.1.0; a stored choice, 12
+// included, is still the admin's, and changing one field does not store the other.
+func TestStoredRetentionOutlivesTheDefault(t *testing.T) {
+	st, _, _ := newStore(t)
+	ctx := context.Background()
+	limit := int64(64 << 20)
+	if set, err := st.UpdateSettings(ctx, nil, &limit); err != nil || set.RetentionHours != DefaultRetentionHours {
+		t.Fatalf("storage-only change: %+v, %v", set, err)
+	}
+	var n int
+	if err := st.db.QueryRow("SELECT COUNT(*) FROM settings WHERE key = 'retention_hours'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("a storage-only change stored a retention: %d, %v", n, err)
+	}
+	twelve := 12
+	if _, err := st.UpdateSettings(ctx, &twelve, nil); err != nil {
+		t.Fatal(err)
+	}
+	if set, _ := st.Settings(ctx); set.RetentionHours != 12 || set.MaxStorageBytes != limit {
+		t.Fatalf("stored choice = %+v, want 12 hours and %d bytes", set, limit)
 	}
 }
 
