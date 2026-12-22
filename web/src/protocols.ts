@@ -100,6 +100,20 @@ export const PROTOCOLS: ProtocolInfo[] = [
     unsupported: "Messages are kept here, not forwarded to other services. Attachments are not stored and formatting is not applied; the message lists what was not applied.",
     needsTopic: false,
   },
+  {
+    id: "telegram",
+    label: "Telegram format",
+    summary: "For tools that let you change the Telegram Bot API address. It does not talk to Telegram.",
+    endpoint: "POST {server}/bot{credential}/sendMessage",
+    auth: "The credential is the bot token. Any chat ID is accepted.",
+    fields: [
+      { name: "text", note: "Message text." },
+      { name: "parse_mode", note: "HTML tags and MarkdownV2 escapes are removed." },
+      { name: "disable_notification", note: "Delivers with low priority." },
+    ],
+    unsupported: "Only sendMessage, sendPhoto, sendDocument and getMe. Files and buttons are not stored; the message says so.",
+    needsTopic: false,
+  },
 ];
 
 export function protocolInfo(id: string): ProtocolInfo | undefined {
@@ -122,6 +136,8 @@ export function endpointFor(p: Protocol, server: string, credential: string | un
       return `${server}/hooks/webhook/${cred}`;
     case "apprise":
       return `${server}/notify/${cred}`;
+    case "telegram":
+      return `${server}/bot${cred}/sendMessage`;
   }
 }
 
@@ -142,6 +158,8 @@ export function exampleFor(p: Protocol, server: string, credential: string | und
       return `curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message":"Nightly backup completed"}' ${url}`;
     case "apprise":
       return `apprise -t 'Backup finished' -b 'Nightly backup completed' '${server.replace(/^http/, "apprise")}/${cred}'`;
+    case "telegram":
+      return `curl -H 'Content-Type: application/json' -d '{"chat_id":1,"text":"Nightly backup completed"}' ${url}`;
   }
 }
 

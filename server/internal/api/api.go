@@ -135,6 +135,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /notify/{$}", s.handleApprise)
 	mux.HandleFunc("POST /notify/{secret}", s.handleApprise)
 	mux.HandleFunc("POST /notify/{secret}/{$}", s.handleApprise)
+	// The Bot API puts the token in the first segment, after "bot". Every more
+	// specific pattern wins over these two.
+	mux.HandleFunc("POST /{bot}/{method}", s.handleTelegram)
+	mux.HandleFunc("GET /{bot}/{method}", s.handleTelegram)
 
 	// Receivers. Literal paths above and below win over the {topic} wildcard,
 	// which is why store.ValidNtfyTopic keeps those names out of topics.

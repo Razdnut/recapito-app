@@ -54,6 +54,7 @@ Once the health check returns `{"status":"ok"}`, open <http://127.0.0.1:8080> an
 | **Slack webhook** | Custom URL with text, selected blocks, and legacy attachments | Recorded sender tests with the same tools. Unsupported blocks may fall back to text; no Slack account, OAuth, or interactive actions. Also takes Mattermost and Rocket.Chat incoming webhooks, tested with their documented examples. |
 | **Any webhook** | JSON, form or text on a secret address, with fields you pick from the last payload | Tested with real Alertmanager **0.28.1**. No template language. |
 | **Apprise** | An `apprise://` address, for tools that already send through Apprise | Tested with the real `apprise` **2.4.0** client. Messages are kept, not forwarded. |
+| **Telegram format** | Bot API `sendMessage`, for tools that let you change the server address | Tested with real Alertmanager **0.28.1** and `python-telegram-bot`. It never talks to Telegram. |
 
 See the [versioned compatibility matrix](docs/compatibility-matrix.md) for what each sender test exercised. This is not a drop-in replacement for any of the upstream servers or official clients. The [Recapito Android app](docs/android.md#pair-with-your-server) pairs with your server and receives notifications from your integrations.
 

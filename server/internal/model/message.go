@@ -10,18 +10,19 @@ import (
 type Protocol string
 
 const (
-	ProtocolNtfy    Protocol = "ntfy"
-	ProtocolGotify  Protocol = "gotify"
-	ProtocolDiscord Protocol = "discord"
-	ProtocolSlack   Protocol = "slack"
-	ProtocolWebhook Protocol = "webhook"
-	ProtocolApprise Protocol = "apprise"
+	ProtocolNtfy     Protocol = "ntfy"
+	ProtocolGotify   Protocol = "gotify"
+	ProtocolDiscord  Protocol = "discord"
+	ProtocolSlack    Protocol = "slack"
+	ProtocolWebhook  Protocol = "webhook"
+	ProtocolApprise  Protocol = "apprise"
+	ProtocolTelegram Protocol = "telegram"
 )
 
 // Valid reports whether p is one of the supported inbound protocols.
 func (p Protocol) Valid() bool {
 	switch p {
-	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack, ProtocolWebhook, ProtocolApprise:
+	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack, ProtocolWebhook, ProtocolApprise, ProtocolTelegram:
 		return true
 	default:
 		return false
