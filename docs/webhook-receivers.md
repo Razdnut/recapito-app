@@ -100,6 +100,19 @@ The title is the group's summary or alert name, the text its description, the pr
 
 A stored message answers `200` with `{"error": null, "id": "…"}`. Errors are `{"error": "reason"}`. Recapito does not serve the rest of Apprise API (saved configurations, `/status`, the web pages).
 
+## Telegram format
+
+`GET` or `POST /bot<credential>/<method>`, with parameters in the query, a form, multipart or JSON. Method names are not case sensitive.
+
+| Method | In Recapito |
+| --- | --- |
+| `sendMessage` | `text` is the message. |
+| `sendPhoto`, `sendDocument` | `caption` is the message. The file is not stored or fetched; a notice says so. |
+| `getMe` | Answers with the integration's name, for tools that check the token. |
+| any other | `404`. In particular there is no `getUpdates`, so a tool cannot look up a chat ID: type any number. |
+
+With `parse_mode` `HTML`, tags are removed, entities are decoded and the first link becomes the message's link. With `MarkdownV2` or `Markdown`, escaping backslashes are removed and the other marks stay as written. `disable_notification` gives low priority. `reply_markup` buttons are not shown. Errors use the Bot API's `{"ok": false, "error_code": …, "description": …}`.
+
 ## Retries
 
 Recapito answers only after the message is committed. Any non-2xx answer means nothing was stored, so a sender's retry cannot double-store. `429` and `503` carry `Retry-After`. A request whose answer is lost on the network after the commit is stored twice when retried: neither format has an idempotency key.

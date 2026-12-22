@@ -196,6 +196,11 @@ func (s *Server) credentialResponse(r *http.Request, i store.Integration, cred s
 		}
 		out["example"] = fmt.Sprintf("apprise -t 'Hello' -b 'It works' '%s://%s/%s'", scheme, rest, cred)
 	}
+	if i.Protocol == "telegram" {
+		send := s.baseURL(r) + "/bot" + cred + "/sendMessage"
+		out["webhook_url"] = send
+		out["example"] = fmt.Sprintf("curl -H 'Content-Type: application/json' -d '{\"chat_id\":1,\"text\":\"It works\"}' '%s'", send)
+	}
 	writeJSON(w, status, out)
 }
 

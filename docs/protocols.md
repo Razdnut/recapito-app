@@ -94,6 +94,21 @@ unset TOKEN
 
 A tool that talks to an Apprise API server takes your Recapito URL as the server and the credential as its key. See the [Apprise reference](webhook-receivers.md#apprise).
 
+## Telegram format
+
+Choose **Telegram format** for a tool that sends to Telegram and lets you change the Bot API server address. Set the server to your Recapito URL, the bot token to the credential and the chat ID to any number, such as `1`. In Alertmanager:
+
+```yaml
+receivers:
+  - name: recapito
+    telegram_configs:
+      - api_url: https://push.example.com
+        bot_token_file: /etc/alertmanager/recapito-token
+        chat_id: 1
+```
+
+A tool with the address `api.telegram.org` built in cannot be used. See the [Telegram reference](webhook-receivers.md#telegram-format).
+
 ## Shared Recapito endpoint
 
 The shared JSON endpoint is for scripts that do not need an upstream format. Use a valid source credential from any enabled Recapito integration. It returns `201` with a message ID and cursor after the database commits the notification:
