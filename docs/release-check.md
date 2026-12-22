@@ -26,7 +26,7 @@ The comparison covers the fields that senders read. It does not compare message 
 
 ## Reliability
 
-`reliability.sh` publishes from four parallel loops, kills the server with `SIGKILL` in the middle, restarts it, and compares what the server acknowledged with what is stored, three times. It then holds an exclusive SQLite lock from another process, resumes and replays the device event stream, and fills a 3 MiB volume under the container image. The promise tested is **at least once**: an acknowledged message is never lost. A message whose answer the sender did not see may still be stored, so a sender that retries creates a second message with its own id.
+`reliability.sh` publishes from four parallel loops, kills the server with `SIGKILL` in the middle, restarts it, and compares what the server acknowledged with what is stored, three times. It then holds an exclusive SQLite lock from another process, resumes and replays the device event stream, and fills a 3 MiB volume under the container image. During the lock and on the full volume, `/healthz` must answer `503` with `degraded`, and `ok` again once each fault is cleared. The promise tested is **at least once**: an acknowledged message is never lost. A message whose answer the sender did not see may still be stored, so a sender that retries creates a second message with its own id.
 
 ## Scans
 

@@ -4,10 +4,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"embed"
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,11 +26,13 @@ var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("conflict")
 	ErrInvalid  = errors.New("invalid")
+	ErrLowSpace = errors.New("low free space")
 )
 
 // Store wraps one SQLite database.
 type Store struct {
 	db   *sql.DB
+	path string
 	now  func() time.Time
 	busy time.Duration
 }
@@ -44,7 +48,7 @@ func WithClock(now func() time.Time) Option { return func(s *Store) { s.now = no
 
 // Open opens (creating if needed) the database at path and applies migrations.
 func Open(path string, opts ...Option) (*Store, error) {
-	s := &Store{now: func() time.Time { return time.Now().UTC() }, busy: 5 * time.Second}
+	s := &Store{path: path, now: func() time.Time { return time.Now().UTC() }, busy: 5 * time.Second}
 	for _, o := range opts {
 		o(s)
 	}
@@ -95,10 +99,35 @@ func IsUnavailable(err error) bool {
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
-// Ping reports whether the database answers a query.
-func (s *Store) Ping(ctx context.Context) error {
-	var one int
-	return s.db.QueryRowContext(ctx, "SELECT 1").Scan(&one)
+// CheckWritable reports whether the database can take a write now: its write
+// lock can be taken before ctx ends, and its volume has at least reserve bytes
+// free (ErrLowSpace otherwise). Nothing is written.
+func (s *Store) CheckWritable(ctx context.Context, reserve int64) error {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	// The pool has one connection, so this waits for the server's own writes
+	// and only a lock held by another process can make BEGIN IMMEDIATE fail.
+	// The driver ends its busy wait when ctx ends, before the busy timeout.
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); err != nil {
+		// A connection left inside the transaction would keep the write lock
+		// from every later write, so it is closed instead of reused.
+		conn.Raw(func(any) error { return driver.ErrBadConn })
+		return err
+	}
+	free, known, err := availableBytes(filepath.Dir(s.path))
+	if err != nil {
+		return err
+	}
+	if known && free < reserve {
+		return fmt.Errorf("%w: %d bytes available, %d needed", ErrLowSpace, free, reserve)
+	}
+	return nil
 }
 
 func (s *Store) ms(t time.Time) int64  { return t.UnixMilli() }

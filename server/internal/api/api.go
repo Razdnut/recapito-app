@@ -268,9 +268,13 @@ func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	// The deadline stays inside the container healthcheck's 3 s, so a lock held
+	// elsewhere is answered as degraded instead of a timeout.
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
-	if err := s.st.Ping(ctx); err != nil {
+	// Storing the largest accepted body can take its size twice, in the
+	// write-ahead log and then in the database file, plus table and index pages.
+	if err := s.st.CheckWritable(ctx, 2*s.cfg.MaxBodyBytes+64<<10); err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "degraded"})
 		return
 	}

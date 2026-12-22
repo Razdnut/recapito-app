@@ -11,6 +11,8 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 J=(-H 'Content-Type: application/json')
+# health <base URL>: the /healthz body and status on one line.
+health() { curl -s --max-time 15 -w ' %{http_code}' "$1/healthz" | tr -d '\n'; }
 
 start_server RECAPITO_SOURCE_RATE_PER_MIN=600000 RECAPITO_SOURCE_BURST=100000 \
   RECAPITO_IP_RATE_PER_MIN=6000000 RECAPITO_IP_BURST=1000000 RECAPITO_MAX_STREAMS_PER_CLIENT=10
@@ -77,9 +79,10 @@ HEAD=$(head -1 <<<"$OUT" | cut -d' ' -f2)
 expect "publish while the database is locked" 503 "$HEAD"
 grep -qi '^retry-after' <<<"$OUT" && pass "503 carries Retry-After" || nope "503 without Retry-After"
 echo "note: the refusal took $((SECONDS - START)) s (SQLite busy timeout)"
-echo "    healthz while locked: $(curl -s --max-time 15 "$BASE/healthz")"
+expect "healthz while the database is locked" '{"status":"degraded"} 503' "$(health "$BASE")"
 wait $LOCKER
 expect "publish once the lock is gone" 200 "$(code -X POST -H "Authorization: Bearer $C" -d "after-lock" "$BASE/rel")"
+expect "healthz once the lock is gone" '{"status":"ok"} 200' "$(health "$BASE")"
 expect "message refused while locked was not stored" 0 "$(curl -s -H "Authorization: Bearer $C" "$BASE/rel/json?poll=1&since=all" | jq -rs '[.[] | select(.message=="while-locked")] | length')"
 
 echo "== event stream: cut, resume, replay"
@@ -142,13 +145,14 @@ done
 expect "volume fills up: first refusal after $ACK acknowledged messages" 503 "$FIRST503"
 grep -qi '^retry-after' "$WORK/first-refusal" 2>/dev/null && pass "refusal carries Retry-After" || nope "refusal without Retry-After"
 expect "container is still running" true "$(docker inspect -f '{{.State.Running}}' "$CN")"
-echo "    healthz on a full volume: $(curl -s --max-time 5 "$FB/healthz")"
+expect "healthz on the full volume" '{"status":"degraded"} 503' "$(health "$FB")"
 GOTN=$(curl -s -H "Authorization: Bearer $FC" "$FB/full/json?poll=1&since=all" | jq -rs '[.[] | select(.event=="message")] | length')
 expect "every acknowledged message is readable on the full volume" "$ACK" "$GOTN"
 curl -s -b "$WORK/fjar" -H "X-CSRF-Token: $FCSRF" -X DELETE "$FB/api/v1/admin/messages" -o /dev/null
 echo "note: after clearing the history alone, a small publish answers $(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $FC" -d small "$FB/full")"
 docker exec "$CN" rm /data/filler
 expect "a small message is accepted again once disk space is freed" 200 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $FC" -d small "$FB/full")"
+expect "healthz once disk space is freed" '{"status":"ok"} 200' "$(health "$FB")"
 docker exec "$CN" sh -c 'recapito backup /tmp/full.db >/dev/null 2>&1' && pass "the database passes the integrity-checked backup after running out of space" || nope "backup after the full disk failed"
 docker logs "$CN" 2>&1 | grep -q "$FC" && nope "the credential appears in the container log" || pass "the credential is absent from the container log of the full-disk run"
 finish
