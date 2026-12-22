@@ -1,0 +1,63 @@
+name: Release check
+
+# The checks of the release gate that need a real ntfy and Gotify server,
+# Docker or the network: HTTP contracts against the pinned reference servers,
+# isolation and limits, reliability under faults, and the dependency, license
+# and image scans. They are not part of CI on every change; run them from the
+# Actions tab before cutting a release, or when these scripts change.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/release-check/**
+      - .github/workflows/release-check.yml
+      - THIRD-PARTY-NOTICES
+
+jobs:
+  checks:
+    name: Contracts, isolation, reliability
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image the fault checks run in
+        run: docker buildx build --load --build-arg VERSION=release-check -t recapito:release-check .
+      - name: HTTP contracts against ntfy 2.38.4 and Gotify 3.2.0
+        run: OUT=$RUNNER_TEMP/contracts scripts/release-check/contracts.sh
+      - name: Isolation, revocation, rotation and limits
+        run: scripts/release-check/isolation.sh
+      - name: Crash, locked database, full disk, stream resume
+        run: IMAGE=recapito:release-check scripts/release-check/reliability.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contract-results
+          path: ${{ runner.temp }}/contracts
+          retention-days: 14
+
+  scans:
+    name: Dependency and license scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # The image builds with the newest 1.26 patch release; go.mod's minimum (1.26.0) still has fixed standard library issues.
+          go-version: "1.26"
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker buildx build --load --build-arg VERSION=release-check -t recapito:release-check .
+      - run: scripts/release-check/scans.sh recapito:release-check

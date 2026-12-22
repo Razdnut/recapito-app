@@ -1,6 +1,6 @@
 # ntfy and Gotify receivers
 
-The server accepts messages in the publish formats of ntfy (2.38.4) and Gotify (3.2.0). Each integration created by the admin has one source credential (`rcp_src_…`, shown once). A sender uses that credential the way it would use an ntfy token or a Gotify application token. Recorded requests and answers from both servers are replayed against these receivers in `server/internal/api/receivers_test.go`.
+The server accepts messages in the publish formats of ntfy (2.38.4) and Gotify (3.2.0). Each integration created by the admin has one source credential (`rcp_src_…`, shown once). A sender uses that credential the way it would use an ntfy token or a Gotify application token. Recorded requests and answers from both servers are replayed against these receivers in `server/internal/api/receivers_test.go`, and [`scripts/release-check/contracts.sh`](../scripts/release-check/contracts.sh) sends the same live requests to both servers and Recapito and compares the answers; each deviation below is a case that script expects to differ.
 
 Every accepted message is saved to SQLite before the sender gets its answer, then appears in the private API and event stream like any other message. A rejected request stores nothing.
 
@@ -36,6 +36,12 @@ Deviations from ntfy 2.38.4:
 - `since` accepts `all`, `latest`, `none`, a duration (`10m`, `2h`, `1d`), a Unix timestamp, or a message id. An id that is no longer stored returns everything retained. Without `poll=1` the default is `none`; with it, `all`.
 - `/sse`, `/raw` and `/ws` do not exist. Message ids are opaque strings (`msg_…`), not 12 characters.
 - Answer bodies carry no `link` field.
+- A wrong token gets `403`; ntfy answers `401` for a token it does not know and `403` only when none is sent.
+- A topic with invalid characters, or a JSON publish without a topic, is `403` for the credential that cannot publish there; ntfy answers `404` and `400`.
+- `DELETE` and other methods on a topic answer `405` in plain text; ntfy answers its JSON `404`.
+- The answer to a JSON publish leaves out `priority` when it is the default, `3`; ntfy repeats the value sent.
+- A body over the limit gets `413` (default 64 KiB); ntfy answers `400` once the message passes 4096 bytes.
+- A `Click` URL that is not `http` or `https` is refused with `400`; ntfy stores it.
 
 ## Gotify
 
@@ -48,7 +54,9 @@ Deviations from Gotify 3.2.0:
 - Priority outside 0-10 is `400`; Gotify stores any integer. Priorities 0-10 are mapped to five levels and marked lossy, with the original value kept.
 - A message without a title is stored with the integration's name as title, as Gotify clients show the application name.
 - `extras` are accepted and not applied; the stored message carries a fallback notice saying so.
-- No `/application`, `/client`, `/stream` or other Gotify API endpoints.
+- No `/application`, `/client`, `/stream` or other Gotify API endpoints. `GET` and `PUT /message` are not Gotify's answers: they do not return Gotify's `401` and `404`.
+- A request body of another content type than JSON, form or multipart gets `415`; Gotify answers `400` for the missing message.
+- A body over the limit gets `413`; Gotify 3.2.0 accepted a 100 000-byte message.
 
 ## Limits and errors
 

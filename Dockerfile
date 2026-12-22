@@ -33,7 +33,10 @@ LABEL org.opencontainers.image.title="Recapito" \
       org.opencontainers.image.description="Self-hosted notification server for ntfy, Gotify, Discord-format and Slack-format senders" \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
-# Numeric user: no passwd entry is needed, so no RUN step (and no emulation) here.
+# The base image lags the package repository, so fixed busybox and openssl issues are still in it.
+# This is the only step that runs in the target platform, so a non-native build needs emulation.
+RUN apk upgrade --no-cache
+# Numeric user: no passwd entry is needed, so none is created.
 COPY --from=server /out/recapito /usr/local/bin/recapito
 COPY --from=server --chown=10001:10001 /out/data /data
 COPY LICENSE THIRD-PARTY-NOTICES /usr/share/licenses/recapito/

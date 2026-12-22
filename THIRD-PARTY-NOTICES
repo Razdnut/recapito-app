@@ -2401,7 +2401,8 @@ Android app and build tooling (Apache License 2.0)
 ========================================================================
 AndroidX (Compose BOM 2024.12.01, core-ktx, activity-compose, Compose UI,
 Material3), Kotlin and kotlinx.coroutines, ZXing Android Embedded (with ZXing
-core), and the Gradle wrapper (android/gradlew, android/gradlew.bat) are
+core), the empty Guava placeholder artifact com.google.guava:listenablefuture 1.0
+that AndroidX pulls in, and the Gradle wrapper (android/gradlew, android/gradlew.bat) are
 licensed under the Apache License, Version 2.0:
 https://www.apache.org/licenses/LICENSE-2.0
 
