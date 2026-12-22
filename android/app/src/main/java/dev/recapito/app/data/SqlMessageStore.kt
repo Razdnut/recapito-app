@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 class SqlMessageStore(context: Context, name: String = "messages.db") :
-    SQLiteOpenHelper(context, name, null, 2), MessageStore {
+    SQLiteOpenHelper(context, name, null, 3), MessageStore {
 
     private val changes = MutableStateFlow(0L)
     override val version: StateFlow<Long> = changes
@@ -23,13 +23,14 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
                 protocol TEXT NOT NULL, source_name TEXT NOT NULL, received_at TEXT NOT NULL,
                 title TEXT NOT NULL, text TEXT NOT NULL, priority TEXT NOT NULL,
                 original_priority TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '',
-                click_url TEXT NOT NULL DEFAULT '', icon_url TEXT NOT NULL DEFAULT '')""",
+                click_url TEXT NOT NULL DEFAULT '', icon_url TEXT NOT NULL DEFAULT '',
+                notices TEXT NOT NULL DEFAULT '')""",
         )
         db.execSQL("CREATE INDEX messages_cursor ON messages(cursor)")
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
     }
 
-    // Version 1 rows predate the detail fields; they keep empty values rather than being dropped, so an
+    // Version 1 rows predate the detail fields and version 2 rows the notices; they keep empty values rather than being dropped, so an
     // update does not empty the phone's history.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
@@ -37,6 +38,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
                 db.execSQL("ALTER TABLE messages ADD COLUMN $column TEXT NOT NULL DEFAULT ''")
             }
         }
+        if (oldVersion < 3) db.execSQL("ALTER TABLE messages ADD COLUMN notices TEXT NOT NULL DEFAULT ''")
     }
 
     @Synchronized
@@ -50,8 +52,9 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
                 put("protocol", m.protocol); put("source_name", m.sourceName)
                 put("received_at", m.receivedAt); put("title", m.title); put("text", m.text)
                 put("priority", m.priority.wireName)
-                put("original_priority", m.originalPriority); put("tags", m.tags.joinToString(TAG_SEPARATOR))
+                put("original_priority", m.originalPriority); put("tags", m.tags.joinToString(LIST_SEPARATOR))
                 put("click_url", m.clickUrl); put("icon_url", m.iconUrl)
+                put("notices", m.notices.joinToString(LIST_SEPARATOR))
             }
             fresh = db.insertWithOnConflict("messages", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
             if (m.cursor > readMeta(db, CURSOR)) writeMeta(db, CURSOR, m.cursor)
@@ -150,8 +153,9 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
         c.getString(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4),
         c.getString(5), c.getString(6), c.getString(7), MappedPriority.fromWireName(c.getString(8)),
         originalPriority = c.getString(9),
-        tags = c.getString(10).split(TAG_SEPARATOR).filter { it.isNotEmpty() },
+        tags = c.getString(10).split(LIST_SEPARATOR).filter { it.isNotEmpty() },
         clickUrl = c.getString(11), iconUrl = c.getString(12),
+        notices = c.getString(13).split(LIST_SEPARATOR).filter { it.isNotEmpty() },
     )
 
     @Synchronized
@@ -178,8 +182,8 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
         private const val CURSOR = "cursor"
         private const val CONTACT = "last_contact"
         const val MAX_ROWS = 5000
-        private const val TAG_SEPARATOR = "\n"
+        private const val LIST_SEPARATOR = "\n"
         private const val COLUMNS = "id,cursor,integration_id,protocol,source_name,received_at,title,text,priority," +
-            "original_priority,tags,click_url,icon_url"
+            "original_priority,tags,click_url,icon_url,notices"
     }
 }

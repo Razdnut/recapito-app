@@ -18,6 +18,12 @@ class MessageJsonTest {
         assertEquals("https://x.example/i.png", m.iconUrl)
     }
 
+    @Test fun readsWhatTheServerCouldNotApply() {
+        val m = parse("""{"mapped":"low"}""", """{"fallback_notices":["ntfy email was received and not applied","","ntfy call was received and not applied"]}""")
+        assertEquals(listOf("ntfy email was received and not applied", "ntfy call was received and not applied"), m.notices)
+        assertEquals(emptyList<String>(), parse("""{"mapped":"low"}""").notices)
+    }
+
     @Test fun ntfyAliasIsShownWithItsNumber() =
         assertEquals("ntfy urgent (5)", parse("""{"mapped":"urgent","original":{"scale":"ntfy","value":5,"raw":"urgent"}}""").originalPriority)
 

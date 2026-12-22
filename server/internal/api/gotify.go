@@ -5,7 +5,9 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -49,6 +51,7 @@ type gotifyInput struct {
 	title, message string
 	priority       int
 	extras         bool
+	notices        []string
 }
 
 func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
@@ -86,10 +89,10 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 		gotifyFail(w, status, msg)
 		return
 	}
-	prio, err := model.MapGotifyPriority(in.priority)
-	if err != nil {
-		gotifyFail(w, http.StatusBadRequest, "priority must be between 0 and 10")
-		return
+	prio := model.MapGotifyPriority(in.priority)
+	notices := in.notices
+	if in.priority < 0 || in.priority > 10 {
+		notices = append(notices, fmt.Sprintf("Gotify priority %d is outside 0-10 and was treated as %s", in.priority, prio.Mapped))
 	}
 	title := strings.TrimSpace(in.title)
 	if title == "" {
@@ -100,24 +103,24 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 		gotifyFail(w, http.StatusBadRequest, "Field 'message' is required")
 		return
 	}
-	if utf8.RuneCountInString(title) > maxTitleRunes || utf8.RuneCountInString(in.message) > maxTextRunes {
-		gotifyFail(w, http.StatusRequestEntityTooLarge, "title or message is too long")
+	title, notices = shortenTitle(title, notices)
+	if utf8.RuneCountInString(in.message) > maxTextRunes {
+		gotifyFail(w, http.StatusRequestEntityTooLarge, "message is too long")
 		return
 	}
 	if !validText(title) || !validText(in.message) {
 		gotifyFail(w, http.StatusBadRequest, "title and message must be UTF-8 text")
 		return
 	}
-	var meta model.Metadata
 	if in.extras {
-		meta.FallbackNotices = []string{"Gotify extras were received and not applied"}
+		notices = append(notices, "Gotify extras were received and not applied")
 	}
 	saved, err := s.publish(r.Context(), model.Message{
 		Source:   model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolGotify, Name: integ.Name},
 		Title:    title,
 		Text:     in.message,
 		Priority: prio,
-		Metadata: meta,
+		Metadata: model.Metadata{FallbackNotices: notices},
 	}, tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -141,7 +144,7 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 // means the request was refused with msg.
 func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInput, int, string) {
 	var in gotifyInput
-	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	mt, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch mt {
 	case "", "application/json":
 		body, err := s.readBody(w, r)
@@ -175,16 +178,15 @@ func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInpu
 		}
 		return gotifyFromValues(in, vals)
 	case "multipart/form-data":
-		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxBodyBytes)
-		if err := r.ParseMultipartForm(s.cfg.MaxBodyBytes); err != nil {
+		form, err := s.readUploadForm(w, r, params["boundary"], func(p *multipart.Part) bool { return p.FileName() != "" })
+		if err != nil {
 			st, m := bodyStatus(err)
 			return in, st, m
 		}
-		defer r.MultipartForm.RemoveAll()
-		if len(r.MultipartForm.File) > 0 {
-			return in, http.StatusBadRequest, "file uploads are not supported"
+		if form.fileCount > 0 {
+			in.notices = append(in.notices, "Gotify files were not stored: "+filesText(form.files, form.fileCount))
 		}
-		return gotifyFromValues(in, r.MultipartForm.Value)
+		return gotifyFromValues(in, form.values)
 	default:
 		return in, http.StatusUnsupportedMediaType, "content type must be application/json, application/x-www-form-urlencoded or multipart/form-data"
 	}

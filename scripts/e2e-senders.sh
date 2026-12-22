@@ -114,7 +114,7 @@ run_curl() {
   [ "$out" = 204 ] || fail "multipart answered $out"
   out=$(docker run --rm --add-host $HOST_ALIAS:host-gateway "$CURL_IMAGE" -sS -o /dev/null -w '%{http_code}\n' \
     -F 'payload_json={"content":"x","components":[{"type":1}]}' -F 'files[0]=@/etc/hostname' "$RECORDER_URL/curl-discord-unsupported$d")
-  [ "$out" = 400 ] || fail "unsupported features answered $out"
+  [ "$out" = 204 ] || fail "unsupported features answered $out"
   out=$(docker run --rm --add-host $HOST_ALIAS:host-gateway "$CURL_IMAGE" -sS -H 'Content-Type: application/json' -d '{"text":"slack from curl"}' "$RECORDER_URL/curl-slack-text$s")
   [ "$out" = ok ] || fail "slack answered $out"
   out=$(docker run --rm --add-host $HOST_ALIAS:host-gateway "$CURL_IMAGE" -sS -w ' %{http_code}' -H 'Content-Type: application/json' -d '{"channel":"#x"}' "$RECORDER_URL/curl-slack-empty$s")
@@ -130,10 +130,11 @@ run_curl() {
   expect_message curl-discord nightly "backup finished"
   expect_message curl-discord "From curl" "multipart"
   expect_message curl-discord "" "with wait"
+  expect_message curl-discord "" "x"
   expect_message curl-discord "" "after retries"
   expect_message curl-slack "" "slack from curl"
   expect_message curl-slack "" "slack after retries"
-  expect_total curl-discord 4
+  expect_total curl-discord 5
   expect_total curl-slack 2
 }
 

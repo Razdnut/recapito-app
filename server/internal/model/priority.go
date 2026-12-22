@@ -128,15 +128,12 @@ func MapNtfyPriority(value int, raw string) (Priority, error) {
 
 // MapGotifyPriority maps a Gotify priority (0-10) to Recapito's 5-level scale.
 // Because Gotify has 11 levels (0-10) and Recapito has 5, Lossy is always true
-// and the original integer is preserved in Original.Value.
-func MapGotifyPriority(value int) (Priority, error) {
-	if value < 0 || value > 10 {
-		return Priority{}, fmt.Errorf("invalid gotify priority %d: must be between 0 and 10", value)
-	}
-
+// and the original integer is preserved in Original.Value. Gotify stores any
+// integer, so a value outside 0-10 takes the nearest level.
+func MapGotifyPriority(value int) Priority {
 	var mapped MappedPriority
 	switch {
-	case value == 0:
+	case value <= 0:
 		mapped = PriorityMin
 	case value <= 3:
 		mapped = PriorityLow
@@ -157,7 +154,7 @@ func MapGotifyPriority(value int) (Priority, error) {
 		Mapped:     mapped,
 		MappedRank: mapped.Rank(),
 		Lossy:      true,
-	}, nil
+	}
 }
 
 // WebhookDefaultPriority returns the priority for protocols without a native

@@ -1,5 +1,6 @@
 package dev.recapito.app.model
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A notification as delivered by the private API; text and title are plain text, never markup. */
@@ -20,6 +21,8 @@ data class Message(
     val clickUrl: String = "",
     /** Address of a remote icon; kept as text and never fetched. */
     val iconUrl: String = "",
+    /** What the server could not apply from the sender's request, such as an attachment it does not store. */
+    val notices: List<String> = emptyList(),
 ) {
     companion object {
         /** "ntfy 5", "gotify 8" or, when the sender typed an alias, "ntfy urgent (5)"; empty for formats without priority. */
@@ -40,10 +43,6 @@ data class Message(
             val src = o.optJSONObject("source")
             val mapped = o.optJSONObject("priority")?.optString("mapped").orEmpty()
             val meta = o.optJSONObject("metadata")
-            val tagArray = meta?.optJSONArray("tags")
-            val tags = buildList {
-                if (tagArray != null) for (i in 0 until tagArray.length()) tagArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
-            }
             return Message(
                 id = o.getString("id"),
                 cursor = o.optLong("cursor", 0),
@@ -55,10 +54,15 @@ data class Message(
                 text = o.optString("text"),
                 priority = MappedPriority.fromWireName(mapped),
                 originalPriority = originalPriorityText(o.optJSONObject("priority")),
-                tags = tags,
+                tags = texts(meta?.optJSONArray("tags")),
                 clickUrl = meta?.optString("click_url").orEmpty(),
                 iconUrl = meta?.optString("icon_url").orEmpty(),
+                notices = texts(meta?.optJSONArray("fallback_notices")),
             )
+        }
+
+        private fun texts(a: JSONArray?): List<String> = buildList {
+            if (a != null) for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let(::add)
         }
     }
 }

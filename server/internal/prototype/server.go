@@ -396,15 +396,7 @@ func (s *Server) handleGotify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	prio, err := model.MapGotifyPriority(priorityVal)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error":            "Bad Request",
-			"errorCode":        http.StatusBadRequest,
-			"errorDescription": err.Error(),
-		})
-		return
-	}
+	prio := model.MapGotifyPriority(priorityVal)
 
 	saved, err := s.appendMessage(model.Message{
 		Source: model.SourceInfo{

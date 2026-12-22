@@ -91,4 +91,24 @@ class MessageQueryInstrumentedTest {
         assertEquals(true, s.insert(m(6, "kuma", "Uptime Kuma", "New", tags = listOf("a"))))
         assertEquals(listOf("a"), s.get("msg_6")!!.tags)
     }
+
+    // Version 0.1.0 shipped database version 2.
+    @Test fun aVersion2DatabaseKeepsItsDetailsAndGainsNotices() {
+        val path = ctx.getDatabasePath(db)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { old ->
+            old.execSQL("CREATE TABLE messages(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL, integration_id TEXT NOT NULL, protocol TEXT NOT NULL, source_name TEXT NOT NULL, received_at TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, priority TEXT NOT NULL, original_priority TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', click_url TEXT NOT NULL DEFAULT '', icon_url TEXT NOT NULL DEFAULT '')")
+            old.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+            old.execSQL("INSERT INTO messages VALUES('old2',5,'kuma','ntfy','Uptime Kuma','2026-12-20T08:00:00Z','Old title','Old text','high','ntfy 4','nas','https://status.example.com','')")
+            old.version = 2
+        }
+        val s = SqlMessageStore(ctx, db)
+        val old = s.get("old2")!!
+        assertEquals(listOf("nas"), old.tags)
+        assertEquals("https://status.example.com", old.clickUrl)
+        assertEquals(emptyList<String>(), old.notices)
+        val notices = listOf("ntfy email was received and not applied", "ntfy call was received and not applied")
+        s.insert(m(6, "kuma", "Uptime Kuma", "New").copy(notices = notices))
+        assertEquals(notices, s.get("msg_6")!!.notices)
+    }
 }

@@ -100,6 +100,7 @@ What the file does:
 - `proxy_buffering off` sends stream lines on at once, and `proxy_read_timeout 90s` stays above the heartbeat.
 - The `recapito` log format writes `/hooks/discord/REDACTED` instead of the webhook secret and leaves out the query string. It logs no headers.
 - The error log keeps only critical entries. nginx writes the whole request line into every error entry, secret path and query included, and has no setting to leave it out. An upstream failure still shows in the access log as `502` or `504`.
+- `client_max_body_size 25m` lets senders attach files, which Recapito discards while keeping the message. With nginx's default of 1 MiB, an alert with a larger file would be refused.
 - Port 80 answers `308`, which keeps the method and body, so a sender configured with `http://` still delivers.
 
 The `map` and `log_format` lines must be at the `http` level, which is where nginx reads files in `conf.d`. If you include the file elsewhere, move those lines.

@@ -1,10 +1,9 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -55,10 +54,6 @@ func discordFail(w http.ResponseWriter, status int, kind hookError, detail []str
 		body["message"], body["code"] = "Invalid Form Body", discordCodeInvalidBody
 		body["errors"] = map[string]any{"detail": detail}
 		detail = nil
-	case errUnsupported:
-		body["message"], body["code"] = "Unsupported webhook features: "+strings.Join(detail, ", "), discordCodeInvalidBody
-		body["unsupported"] = detail
-		detail = nil
 	case errRateLimited:
 		body["message"], body["global"] = "You are being rate limited.", false
 		body["retry_after"] = 1
@@ -84,7 +79,8 @@ type discordPayload struct {
 	AvatarURL string         `json:"avatar_url"`
 	Embeds    []discordEmbed `json:"embeds"`
 
-	// Presence of these is detected, never rendered.
+	// Not rendered; a notice names those present. A poll's question is the
+	// text when there is no other.
 	Components  json.RawMessage `json:"components"`
 	Poll        json.RawMessage `json:"poll"`
 	Attachments json.RawMessage `json:"attachments"`
@@ -124,11 +120,11 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var unsupported []string
+	var unsupported []string // features the message carries and Recapito does not show
 	if r.URL.Query().Get("thread_id") != "" {
 		unsupported = append(unsupported, "thread_id")
 	}
-	raw, ok := s.discordPayloadBytes(w, r, &unsupported)
+	raw, form, ok := s.discordPayloadBytes(w, r)
 	if !ok {
 		return
 	}
@@ -148,11 +144,8 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 	if p.ThreadName != "" {
 		unsupported = append(unsupported, "thread_name")
 	}
-	if len(unsupported) > 0 {
-		sort.Strings(unsupported)
-		unsupported = dedupe(unsupported)
-		discordFail(w, http.StatusBadRequest, errUnsupported, unsupported)
-		return
+	if form.fileCount > 0 && strings.TrimSpace(p.Content) == "" && len(p.Embeds) == 0 {
+		p.Content = "Files received and not stored: " + filesText(form.files, form.fileCount)
 	}
 
 	msg, problems, empty := discordMessage(p)
@@ -163,6 +156,13 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 	if empty {
 		discordFail(w, http.StatusBadRequest, errEmpty, nil)
 		return
+	}
+	if len(unsupported) > 0 {
+		sort.Strings(unsupported)
+		msg.Metadata.FallbackNotices = append(msg.Metadata.FallbackNotices, "discord features received and not shown: "+strings.Join(unsupported, ", "))
+	}
+	if form.fileCount > 0 {
+		msg.Metadata.FallbackNotices = append(msg.Metadata.FallbackNotices, "discord files were not stored: "+filesText(form.files, form.fileCount))
 	}
 	msg.Source = model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolDiscord, Name: integ.Name, Topic: integ.Topic}
 	saved, ok := s.hookPublish(w, r, msg, tok, discordStyle)
@@ -181,16 +181,6 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func dedupe(sorted []string) []string {
-	out := sorted[:0]
-	for i, v := range sorted {
-		if i == 0 || v != sorted[i-1] {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
 func discordUsername(p discordPayload) string {
 	if p.Username != "" {
 		return p.Username
@@ -199,59 +189,52 @@ func discordUsername(p discordPayload) string {
 }
 
 // discordPayloadBytes returns the JSON payload from a JSON body or from the
-// payload_json part of a multipart body. File parts are not stored; they are
-// listed in unsupported so the sender is told rather than silently dropped.
-func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request, unsupported *[]string) ([]byte, bool) {
+// payload_json part of a multipart body, with the files that came along. Files
+// are discarded while reading.
+func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request) ([]byte, uploadForm, bool) {
 	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		mt = ""
 	}
 	switch mt {
 	case "application/json":
-		return s.hookBody(w, r, discordStyle)
+		b, ok := s.hookBody(w, r, discordStyle)
+		return b, uploadForm{}, ok
 	case "multipart/form-data":
-		body, ok := s.hookBody(w, r, discordStyle)
-		if !ok {
-			return nil, false
+		form, err := s.readUploadForm(w, r, params["boundary"], func(p *multipart.Part) bool {
+			name := p.FormName()
+			return name != "payload_json" && (p.FileName() != "" || strings.HasPrefix(name, "files"))
+		})
+		switch {
+		case errors.Is(err, errBodyTooLarge):
+			discordFail(w, http.StatusRequestEntityTooLarge, errTooLarge, nil)
+			return nil, form, false
+		case err != nil:
+			discordFail(w, http.StatusBadRequest, errBadBody, []string{"multipart body is not valid"})
+			return nil, form, false
 		}
-		boundary := params["boundary"]
-		if boundary == "" {
-			discordFail(w, http.StatusBadRequest, errBadBody, []string{"multipart boundary is missing"})
-			return nil, false
+		if v := form.values["payload_json"]; len(v) > 0 {
+			return []byte(v[0]), form, true
 		}
-		mr := multipart.NewReader(bytes.NewReader(body), boundary)
-		var payload []byte
-		for {
-			part, err := mr.NextPart()
-			if err == io.EOF {
-				break
-			}
-			if err != nil {
-				discordFail(w, http.StatusBadRequest, errBadBody, []string{"multipart body is not valid"})
-				return nil, false
-			}
-			name := part.FormName()
-			switch {
-			case part.FileName() != "" || strings.HasPrefix(name, "files"):
-				*unsupported = append(*unsupported, "files")
-			case name == "payload_json":
-				if payload, err = io.ReadAll(part); err != nil {
-					discordFail(w, http.StatusBadRequest, errBadBody, []string{"payload_json could not be read"})
-					return nil, false
-				}
-			}
+		if form.fileCount > 0 {
+			return []byte("{}"), form, true
 		}
-		if payload == nil {
-			if len(*unsupported) > 0 {
-				return []byte("{}"), true
-			}
-			discordFail(w, http.StatusBadRequest, errBadValue, []string{"payload_json part is required"})
-			return nil, false
-		}
-		return payload, true
+		discordFail(w, http.StatusBadRequest, errBadValue, []string{"payload_json part is required"})
+		return nil, form, false
 	}
 	discordFail(w, http.StatusUnsupportedMediaType, errBadType, nil)
-	return nil, false
+	return nil, uploadForm{}, false
+}
+
+// discordPollQuestion returns a poll's question, or "".
+func discordPollQuestion(raw json.RawMessage) string {
+	var p struct {
+		Question struct {
+			Text string `json:"text"`
+		} `json:"question"`
+	}
+	_ = json.Unmarshal(raw, &p)
+	return strings.TrimSpace(p.Question.Text)
 }
 
 // discordMessage turns a payload into a message. problems lists limit and
@@ -323,6 +306,9 @@ func discordMessage(p discordPayload) (msg model.Message, problems []string, emp
 	text := p.Content
 	if strings.TrimSpace(text) == "" {
 		text = strings.TrimSpace(strings.Join(blocks, "\n\n"))
+	}
+	if text == "" && strings.TrimSpace(firstTitle) == "" {
+		text = discordPollQuestion(p.Poll)
 	}
 	title := strings.TrimSpace(firstTitle)
 	if title == "" {

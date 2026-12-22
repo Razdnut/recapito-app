@@ -231,6 +231,11 @@ export function MessageRow({ m }: { m: Message }) {
         <p className={m.priority.mapped === "urgent" ? "msg-priority urgent" : "msg-priority"}>priority {m.priority.mapped}</p>
         {m.metadata?.tags && m.metadata.tags.length > 0 && <p className="muted">Tags: {m.metadata.tags.join(", ")}</p>}
         {m.metadata?.click_url && <p className="muted">Link: {m.metadata.click_url}</p>}
+        {m.metadata?.fallback_notices?.map((n, i) => (
+          <p key={i} className="muted">
+            Not applied: {n}
+          </p>
+        ))}
       </div>
     </li>
   );

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -116,8 +115,8 @@ func TestDiscordMultipartPayloadJSON(t *testing.T) {
 	wantStatus(t, "multipart without payload_json", e.hook("/hooks/discord/"+cred, ct, body), 400)
 }
 
-// Intent: "unsupported files/components/polls listed" - one answer names every unsupported feature and nothing is stored.
-func TestDiscordUnsupportedFeaturesAreListedAndRefused(t *testing.T) {
+// Intent: an alert is never lost because of a file, component or poll - the text is stored and notices name what is missing.
+func TestDiscordUnsupportedFeaturesKeepTheText(t *testing.T) {
 	e := newEnv(t, nil)
 	a := e.login()
 	_, cred := e.createIntegration(a, "Script", "discord")
@@ -125,19 +124,52 @@ func TestDiscordUnsupportedFeaturesAreListedAndRefused(t *testing.T) {
 		map[string]string{"payload_json": `{"content":"x","components":[{"type":1}],"poll":{"question":{"text":"q"}}}`},
 		map[string]string{"files[0]": "data"})
 	r := e.hook("/hooks/discord/"+cred, ct, body)
-	wantStatus(t, "unsupported features", r, 400)
-	var out struct {
-		Message     string   `json:"message"`
-		Unsupported []string `json:"unsupported"`
+	wantStatus(t, "unsupported features", r, 204)
+	m := e.stored()[0]
+	want := "discord features received and not shown: components, poll|discord files were not stored: a.txt"
+	if got := strings.Join(m.Metadata.FallbackNotices, "|"); m.Text != "x" || got != want {
+		t.Errorf("text %q, notices %q, want %q", m.Text, got, want)
 	}
-	json.Unmarshal(r.Body, &out)
-	if strings.Join(out.Unsupported, ",") != "components,files,poll" {
-		t.Errorf("unsupported = %v, want components,files,poll (body %s)", out.Unsupported, r.Body)
+}
+
+// Intent: an alert with a screenshot far over the text limit still arrives, and one with nothing but a file or a poll says so.
+func TestDiscordFilesAreDiscardedWhileReading(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	_, cred := e.createIntegration(a, "Script", "discord")
+	path := "/hooks/discord/" + cred
+	last := func() model.Message {
+		t.Helper()
+		all, best := e.stored(), model.Message{}
+		for _, m := range all {
+			if m.Cursor > best.Cursor {
+				best = m
+			}
+		}
+		return best
 	}
-	if !strings.Contains(out.Message, "components") || !strings.Contains(out.Message, "poll") || !strings.Contains(out.Message, "files") {
-		t.Errorf("message does not name the features: %q", out.Message)
+	ct, body := multipartBody(t, map[string]string{"payload_json": `{"content":"camera alert"}`}, map[string]string{"files[0]": strings.Repeat("\xff", 3<<20)})
+	wantStatus(t, "3 MiB file", e.hook(path, ct, body), 204)
+	if m := last(); m.Text != "camera alert" {
+		t.Errorf("text = %q", m.Text)
 	}
-	if len(e.stored()) != 0 {
+	ct, body = multipartBody(t, nil, map[string]string{"files[0]": "data"})
+	wantStatus(t, "file only", e.hook(path, ct, body), 204)
+	if m := last(); m.Text != "Files received and not stored: a.txt" {
+		t.Errorf("file-only text = %q", m.Text)
+	}
+	wantStatus(t, "poll only", e.hook(path, "application/json", `{"poll":{"question":{"text":"Reboot now?"}}}`), 204)
+	if m := last(); m.Text != "Reboot now?" {
+		t.Errorf("poll text = %q", m.Text)
+	}
+	n := len(e.stored())
+	wantStatus(t, "components only", e.hook(path, "application/json", `{"components":[{"type":1}]}`), 400)
+	ct, body = multipartBody(t, map[string]string{"payload_json": `{"content":"` + strings.Repeat("a", 70000) + `"}`}, nil)
+	wantStatus(t, "text over the limit in multipart", e.hook(path, ct, body), 413)
+	ct, body = multipartBody(t, map[string]string{"payload_json": `{"content":"x"}`}, map[string]string{"files[0]": strings.Repeat("a", 25<<20)})
+	wantStatus(t, "request over the file limit", e.hook(path, ct, body), 413)
+	wantStatus(t, "cut multipart", e.hook(path, "multipart/form-data; boundary=x", "--x\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"a\"\r\n\r\nda"), 400)
+	if len(e.stored()) != n {
 		t.Error("a refused message was stored")
 	}
 }
@@ -197,7 +229,7 @@ func TestDiscordRefusals(t *testing.T) {
 			t.Errorf("%s: code %v, want %v", c.name, r.json(t)["code"], c.code)
 		}
 	}
-	wantStatus(t, "thread_id", e.hook(path+"?thread_id=1", "application/json", `{"content":"x"}`), 400)
+	wantStatus(t, "thread_id", e.hook(path+"?thread_id=1", "application/json", `{"content":"x"}`), 204)
 	big := `{"content":"` + strings.Repeat("a", 70000) + `"}`
 	wantStatus(t, "oversized body", e.hook(path, "application/json", big), 413)
 }

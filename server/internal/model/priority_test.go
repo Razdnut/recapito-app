@@ -80,10 +80,7 @@ func TestMapGotifyPriority(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		got, err := MapGotifyPriority(tc.input)
-		if err != nil {
-			t.Fatalf("MapGotifyPriority(%d) unexpected error: %v", tc.input, err)
-		}
+		got := MapGotifyPriority(tc.input)
 		if got.Original.Scale != ScaleGotify {
 			t.Errorf("MapGotifyPriority(%d) scale = %q, want %q", tc.input, got.Original.Scale, ScaleGotify)
 		}
@@ -98,9 +95,11 @@ func TestMapGotifyPriority(t *testing.T) {
 		}
 	}
 
-	for _, invalid := range []int{-1, 11, 100} {
-		if _, err := MapGotifyPriority(invalid); err == nil {
-			t.Errorf("MapGotifyPriority(%d) expected error, got nil", invalid)
+	// Gotify stores any integer: outside 0-10 the nearest level applies and the original stays.
+	for value, want := range map[int]MappedPriority{-1: PriorityMin, 11: PriorityUrgent, 100: PriorityUrgent} {
+		got := MapGotifyPriority(value)
+		if got.Mapped != want || got.MappedRank != want.Rank() || *got.Original.Value != value {
+			t.Errorf("MapGotifyPriority(%d) = %+v, want %s with the original kept", value, got, want)
 		}
 	}
 }

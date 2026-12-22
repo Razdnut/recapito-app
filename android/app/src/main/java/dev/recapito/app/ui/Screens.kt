@@ -249,6 +249,9 @@ private fun MessageDetail(app: RecapitoApp, ctx: Context, m: Message, onBack: ()
         if (m.iconUrl.isNotBlank()) {
             SelectionContainer { LabelValueRow("Image address", m.iconUrl + "\nNot loaded: remote images are never fetched.", mono = true) }
         }
+        if (m.notices.isNotEmpty()) {
+            SelectionContainer { LabelValueRow("Not applied", m.notices.joinToString("\n"), modifier = Modifier.testTag("detail_notices")) }
+        }
     }
     if (m.clickUrl.isNotBlank()) {
         if (LinkPolicy.openable(m.clickUrl)) {

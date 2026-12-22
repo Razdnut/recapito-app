@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"mime"
 	"net/http"
@@ -40,26 +41,35 @@ func ntfyFail(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"code": ntfyCodes[status], "http": status, "error": msg})
 }
 
-// ntfyUnsupported lists publish options Recapito does not implement. Each is
-// refused with a 400 naming it, because dropping one silently would change
-// what the sender believes it asked for (a delay, an attachment, an action button).
-var ntfyUnsupported = []string{
-	"attach", "x-attach", "a", "filename", "x-filename", "file", "f",
-	"delay", "x-delay", "at", "in",
-	"email", "x-email", "e-mail", "mail", "e", "call", "x-call",
-	"template", "x-template", "tpl", "cache", "x-cache", "firebase", "x-firebase",
-	"unifiedpush", "x-unifiedpush", "up", "sequence-id", "x-sequence-id",
+// ntfyIgnored lists publish options Recapito does not carry out, with their
+// aliases. The message is stored anyway and a fallback notice names each one,
+// so the reader sees what the sender asked for: an alert is never lost because
+// of an option, and never silently changed.
+var ntfyIgnored = []struct {
+	name    string
+	aliases []string
+}{
+	{"attachment", []string{"attach", "x-attach", "a"}},
+	{"delay", []string{"delay", "x-delay", "at", "x-at", "in", "x-in"}},
+	{"email", []string{"email", "x-email", "e-mail", "x-e-mail", "mail", "x-mail", "e"}},
+	{"call", []string{"call", "x-call"}},
+	{"template", []string{"template", "x-template", "tpl"}},
+	{"cache", []string{"cache", "x-cache"}},
+	{"firebase", []string{"firebase", "x-firebase"}},
+	{"unifiedpush", []string{"unifiedpush", "x-unifiedpush", "up"}},
+	{"sequence id", []string{"sequence-id", "x-sequence-id", "sequence_id"}},
 }
 
-// ntfyJSONUnsupported are the JSON-publish fields matching ntfyUnsupported.
-var ntfyJSONUnsupported = []string{"attach", "filename", "delay", "email", "call", "template", "sequence_id"}
-
-// Icon, markdown and view actions are accepted (Uptime Kuma sends a view
-// action for every monitor with a URL). The text is stored as sent, the icon
-// URL and action details are discarded, and the message's metadata records a
-// fallback notice. Any other action kind, which would act on the sender's
-// behalf, stays refused.
-const ntfyActionsError = "unsupported ntfy option: actions (only view actions are accepted)"
+// ntfyIgnoredNotice words the notice for one ignored option. Only a delay
+// shows its value: the reader needs the time that was asked for, while an
+// address or a phone number is not theirs to see.
+func ntfyIgnoredNotice(name, value string) string {
+	if name == "delay" {
+		value = hookTruncate(strings.Join(strings.Fields(strings.ToValidUTF8(value, "")), " "), maxTagRune)
+		return "ntfy delay was not applied, delivered at once; requested: " + value
+	}
+	return "ntfy " + name + " was received and not applied"
+}
 
 // ntfySplit cuts s at any rune of seps that is outside quotes. A quote opens
 // only where a value starts (after the start, "=", "," or ";"), so an
@@ -169,7 +179,7 @@ func ntfyTruthy(v string) bool {
 
 // ntfyReceivedOptions builds the fallback notice for options that were
 // accepted and not applied; it names only what the sender really sent.
-func ntfyReceivedOptions(icon string, markdown, actions bool) []string {
+func ntfyReceivedOptions(icon string, markdown bool, actions string) []string {
 	var got []string
 	if icon != "" {
 		got = append(got, "icon")
@@ -177,13 +187,27 @@ func ntfyReceivedOptions(icon string, markdown, actions bool) []string {
 	if markdown {
 		got = append(got, "markdown")
 	}
-	if actions {
-		got = append(got, "view actions")
+	if actions != "" {
+		got = append(got, actions)
 	}
 	if len(got) == 0 {
 		return nil
 	}
 	return []string{"ntfy " + strings.Join(got, ", ") + " were received and not applied"}
+}
+
+// ntfyActionsWord names an actions option for the notice: "view actions" when
+// it only opens links, "actions" for any other or unreadable list, "" for none.
+// No action is ever carried out.
+func ntfyActionsWord(jsonList []byte, header string) string {
+	n, viewOnly := ntfyActionCount(jsonList, header)
+	switch {
+	case !viewOnly:
+		return "actions"
+	case n > 0:
+		return "view actions"
+	}
+	return ""
 }
 
 const (
@@ -265,10 +289,10 @@ func ntfyParams(r *http.Request) map[string][]string {
 	return out
 }
 
-// ntfyPick returns the value an option carries under any of its aliases.
-// Different values under two aliases are refused instead of one silently
-// winning, so a sender never gets a priority it did not intend.
-func ntfyPick(p map[string][]string, option string, aliases ...string) (string, error) {
+// ntfyPick returns the value an option carries under any of its aliases: the
+// first one, in the order given, as ntfy does. A different value under another
+// alias is reported in notices.
+func ntfyPick(p map[string][]string, notices *[]string, option string, aliases ...string) string {
 	var val string
 	for _, a := range aliases {
 		for _, v := range p[a] {
@@ -277,14 +301,15 @@ func ntfyPick(p map[string][]string, option string, aliases ...string) (string, 
 				continue
 			}
 			if val != "" && !strings.EqualFold(val, v) {
-				return "", fmt.Errorf("conflicting values for %s", option)
+				*notices = append(*notices, "ntfy "+option+" was sent more than once; the first value was used")
+				return val
 			}
 			if val == "" {
 				val = v
 			}
 		}
 	}
-	return val, nil
+	return val
 }
 
 // ntfyInput is a publish request after parsing, before validation.
@@ -319,70 +344,89 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := ntfyParams(r)
-	for _, name := range ntfyUnsupported {
-		if len(p[name]) > 0 && strings.TrimSpace(strings.Join(p[name], "")) != "" {
-			ntfyFail(w, http.StatusBadRequest, "unsupported ntfy option: "+name)
-			return
+	in := ntfyInput{topic: integ.Topic}
+	for _, o := range ntfyIgnored {
+		for _, a := range o.aliases {
+			if v := strings.TrimSpace(strings.Join(p[a], " ")); v != "" {
+				in.notices = append(in.notices, ntfyIgnoredNotice(o.name, v))
+				break
+			}
 		}
 	}
-	icon, err := ntfyPick(p, "icon", "icon", "x-icon")
-	if err != nil {
-		ntfyFail(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if icon != "" && !safeHTTPURL(icon) {
-		ntfyFail(w, http.StatusBadRequest, "invalid icon URL: only http and https URLs are allowed")
-		return
-	}
-	md, err := ntfyPick(p, "markdown", "markdown", "x-markdown", "md")
-	if err != nil {
-		ntfyFail(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	acts, err := ntfyPick(p, "actions", "actions", "x-actions", "action")
-	if err != nil {
-		ntfyFail(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	nActs, viewOnly := ntfyActionCount(nil, acts)
-	if !viewOnly {
-		ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
-		return
-	}
-	body, err := s.readBody(w, r)
+	icon := ntfyPick(p, &in.notices, "icon", "icon", "x-icon")
+	md := ntfyPick(p, &in.notices, "markdown", "markdown", "x-markdown", "md")
+	acts := ntfyPick(p, &in.notices, "actions", "actions", "x-actions", "action")
+	in.title = ntfyPick(p, &in.notices, "title", "title", "x-title", "t")
+	in.priority = ntfyPick(p, &in.notices, "priority", "priority", "x-priority", "prio", "p")
+	in.tags = splitTags(ntfyPick(p, &in.notices, "tags", "tags", "x-tags", "tag", "ta"))
+	in.click = ntfyPick(p, &in.notices, "click", "click", "x-click")
+	in.message = ntfyPick(p, &in.notices, "message", "message", "x-message", "m")
+	fileName := ntfyPick(p, &in.notices, "filename", "filename", "x-filename", "file", "f")
+	in.notices = append(in.notices, ntfyReceivedOptions(icon, ntfyTruthy(md), ntfyActionsWord(nil, acts))...)
+
+	body, isFile, err := s.ntfyBody(w, r, fileName != "", in.title != "" || in.message != "")
 	if err != nil {
 		s.ntfyBodyError(w, err)
 		return
 	}
-	in := ntfyInput{topic: integ.Topic, notices: ntfyReceivedOptions(icon, ntfyTruthy(md), nActs > 0)}
-	if in.title, err = ntfyPick(p, "title", "title", "x-title", "t"); err == nil {
-		if in.priority, err = ntfyPick(p, "priority", "priority", "x-priority", "prio", "p"); err == nil {
-			var tags string
-			if tags, err = ntfyPick(p, "tags", "tags", "x-tags", "tag", "ta"); err == nil {
-				in.tags = splitTags(tags)
-				if in.click, err = ntfyPick(p, "click", "click", "x-click"); err == nil {
-					in.message, err = ntfyPick(p, "message", "message", "x-message", "m")
-				}
-			}
+	switch {
+	case isFile:
+		name := cleanFileName(fileName)
+		in.notices = append(in.notices, "ntfy attachment was not stored: "+name)
+		if in.message == "" && in.title == "" {
+			in.message = "You received a file: " + name // ntfy's own wording
 		}
-	}
-	if err != nil {
-		ntfyFail(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if in.message != "" && strings.TrimSpace(string(body)) != "" {
-		ntfyFail(w, http.StatusBadRequest, "message given both in the body and in the message option")
-		return
-	}
-	if in.message == "" {
-		if !validText(string(body)) {
-			ntfyFail(w, http.StatusBadRequest, "message body must be UTF-8 text")
-			return
+	case strings.TrimSpace(string(body)) != "":
+		if in.message != "" && in.message != string(body) {
+			in.notices = append(in.notices, "ntfy message was sent both as an option and as the body; the body was used")
 		}
 		in.message = string(body)
+		if fileName != "" {
+			in.notices = append(in.notices, "ntfy attachment "+cleanFileName(fileName)+" is shown as text")
+		}
 	}
 	s.ntfyStore(w, r, integ, tok, in)
 }
+
+// ntfyBody reads a publish body, which is the message text or, as in
+// "curl -T photo.jpg", a file. A file is read to its end and discarded, up to
+// maxUploadBytes. A body is a file when it is not text and the request names
+// it or says something about it, or when it is named and too long for a
+// message. Anything else that is not text, or too long, is an error.
+func (s *Server) ntfyBody(w http.ResponseWriter, r *http.Request, named, described bool) (body []byte, isFile bool, err error) {
+	limit := max(maxUploadBytes, s.cfg.MaxBodyBytes)
+	if r.ContentLength > limit {
+		return nil, false, errBodyTooLarge
+	}
+	rd := http.MaxBytesReader(w, r.Body, limit)
+	body, err = io.ReadAll(io.LimitReader(rd, s.cfg.MaxBodyBytes+1))
+	if err != nil {
+		return nil, false, err
+	}
+	long := int64(len(body)) > s.cfg.MaxBodyBytes
+	text := body
+	if long {
+		// The cut may fall inside a character; that alone does not make it binary.
+		for n := 0; n < utf8.UTFMax-1 && !utf8.Valid(text); n++ {
+			text = text[:len(text)-1]
+		}
+	}
+	binary := !utf8.Valid(text)
+	switch {
+	case binary && (named || described), named && (long || utf8.RuneCount(body) > maxTextRunes):
+		if _, err := io.Copy(io.Discard, rd); err != nil {
+			return nil, false, err
+		}
+		return nil, true, nil
+	case long:
+		return nil, false, errBodyTooLarge
+	case binary:
+		return nil, false, errNotText
+	}
+	return body, false, nil
+}
+
+var errNotText = errors.New("message body must be UTF-8 text")
 
 // handleNtfyPublishJSON serves the JSON publish form: POST or PUT / with the
 // topic in the body, which is what apps such as Uptime Kuma send.
@@ -405,35 +449,40 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		ntfyFail(w, http.StatusBadRequest, "request body must be one JSON object")
 		return
 	}
-	for _, name := range ntfyJSONUnsupported {
-		if v, ok := raw[name]; ok && string(v) != "null" && string(v) != `""` && string(v) != "[]" {
-			ntfyFail(w, http.StatusBadRequest, "unsupported ntfy option: "+name)
-			return
+	set := func(name string) (json.RawMessage, bool) {
+		v, ok := raw[name]
+		return v, ok && present(v) && string(v) != `""`
+	}
+	var notices []string
+	for _, o := range ntfyIgnored {
+		for _, a := range o.aliases {
+			v, ok := set(a)
+			if !ok {
+				continue
+			}
+			var str string
+			if json.Unmarshal(v, &str) != nil {
+				str = string(v)
+			}
+			notices = append(notices, ntfyIgnoredNotice(o.name, str))
+			break
 		}
 	}
 	var icon string
 	var markdown bool
-	if v, ok := raw["icon"]; ok && string(v) != "null" {
-		if json.Unmarshal(v, &icon) != nil || (icon != "" && !safeHTTPURL(icon)) {
-			ntfyFail(w, http.StatusBadRequest, "invalid icon URL: only http and https URLs are allowed")
-			return
-		}
+	if v, ok := set("icon"); ok && json.Unmarshal(v, &icon) != nil {
+		ntfyFail(w, http.StatusBadRequest, "invalid JSON field type: icon must be a string")
+		return
 	}
-	if v, ok := raw["markdown"]; ok && string(v) != "null" {
-		if json.Unmarshal(v, &markdown) != nil {
-			ntfyFail(w, http.StatusBadRequest, "invalid JSON field type: markdown must be true or false")
-			return
-		}
+	if v, ok := set("markdown"); ok && json.Unmarshal(v, &markdown) != nil {
+		ntfyFail(w, http.StatusBadRequest, "invalid JSON field type: markdown must be true or false")
+		return
 	}
-	hasActions := false
-	if v, ok := raw["actions"]; ok && string(v) != "null" {
-		n, viewOnly := ntfyActionCount(v, "")
-		if !viewOnly {
-			ntfyFail(w, http.StatusBadRequest, ntfyActionsError)
-			return
-		}
-		hasActions = n > 0
+	actions := ""
+	if v, ok := set("actions"); ok {
+		actions = ntfyActionsWord(v, "")
 	}
+	notices = append(notices, ntfyReceivedOptions(icon, markdown, actions)...)
 	var j struct {
 		Topic    string   `json:"topic"`
 		Message  string   `json:"message"`
@@ -450,8 +499,7 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		s.ntfyDeny(w, r)
 		return
 	}
-	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click,
-		notices: ntfyReceivedOptions(icon, markdown, hasActions)}
+	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click, notices: notices}
 	if j.Priority != nil {
 		in.priority = strconv.Itoa(*j.Priority)
 	}
@@ -463,7 +511,36 @@ func (s *Server) ntfyBodyError(w http.ResponseWriter, err error) {
 		ntfyFail(w, http.StatusRequestEntityTooLarge, "request body too large")
 		return
 	}
+	if errors.Is(err, errNotText) {
+		ntfyFail(w, http.StatusBadRequest, errNotText.Error())
+		return
+	}
 	ntfyFail(w, http.StatusBadRequest, "request body could not be read")
+}
+
+// ntfyTags keeps the tags within the limits: at most maxTags, each at most
+// maxTagRune characters.
+func ntfyTags(in, notices []string) ([]string, []string) {
+	var out []string
+	changed := false
+	for _, t := range in {
+		t = strings.TrimSpace(strings.ToValidUTF8(t, "\uFFFD"))
+		if t == "" {
+			continue
+		}
+		if len(out) == maxTags {
+			changed = true
+			break
+		}
+		if utf8.RuneCountInString(t) > maxTagRune {
+			t, changed = hookTruncate(t, maxTagRune), true
+		}
+		out = append(out, t)
+	}
+	if changed {
+		notices = append(notices, fmt.Sprintf("tags were cut to %d, of %d characters each at most", maxTags, maxTagRune))
+	}
+	return out, notices
 }
 
 // ntfyStore validates in, saves it and answers with ntfy's message object.
@@ -473,31 +550,17 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		writeJSON(w, http.StatusBadRequest, map[string]any{"code": ntfyCodeInvalidPriority, "http": 400, "error": "invalid priority parameter"})
 		return
 	}
-	title := strings.TrimSpace(in.title)
-	switch {
-	case utf8.RuneCountInString(title) > maxTitleRunes:
-		ntfyFail(w, http.StatusBadRequest, "title too long")
-		return
-	case utf8.RuneCountInString(in.message) > maxTextRunes:
+	if utf8.RuneCountInString(in.message) > maxTextRunes {
 		ntfyFail(w, http.StatusRequestEntityTooLarge, "message too long")
 		return
-	case !validText(title) || !validText(in.message):
-		ntfyFail(w, http.StatusBadRequest, "title and message must be UTF-8 text")
-		return
-	case len(in.tags) > maxTags:
-		ntfyFail(w, http.StatusBadRequest, "too many tags")
-		return
 	}
-	for i, t := range in.tags {
-		if t = strings.TrimSpace(t); t == "" || utf8.RuneCountInString(t) > maxTagRune || !validText(t) {
-			ntfyFail(w, http.StatusBadRequest, "invalid tag")
-			return
-		}
-		in.tags[i] = t
-	}
+	// A header in another encoding loses only the bytes that are not UTF-8.
+	in.message = strings.ToValidUTF8(in.message, "\uFFFD")
+	title, notices := shortenTitle(strings.TrimSpace(strings.ToValidUTF8(in.title, "\uFFFD")), in.notices)
+	in.tags, notices = ntfyTags(in.tags, notices)
 	if in.click != "" && !safeHTTPURL(in.click) {
-		ntfyFail(w, http.StatusBadRequest, "invalid click URL: only http and https URLs are allowed")
-		return
+		in.click = ""
+		notices = append(notices, "ntfy click link was dropped: only http and https links are kept")
 	}
 	// ntfy would answer an empty message with "triggered"; Recapito refuses it
 	// so a sender's mistake is not stored as a notification.
@@ -510,7 +573,7 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		Title:    title,
 		Text:     in.message,
 		Priority: prio,
-		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click, FallbackNotices: in.notices},
+		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click, FallbackNotices: notices},
 	}, tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {

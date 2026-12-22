@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"recapito/server/internal/model"
 )
 
 type fixture struct {
@@ -208,6 +210,21 @@ func TestReplayGotifyFixtures(t *testing.T) {
 	}
 }
 
+// byText returns the one stored message with this text.
+func (e *env) byText(text string) model.Message {
+	e.t.Helper()
+	var found []model.Message
+	for _, m := range e.stored() {
+		if m.Text == text {
+			found = append(found, m)
+		}
+	}
+	if len(found) != 1 {
+		e.t.Fatalf("%d stored messages with text %.40q, want 1", len(found), text)
+	}
+	return found[0]
+}
+
 func ntfyAuthHdr(cred string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + cred}
 }
@@ -278,17 +295,55 @@ func TestNtfyOptionsAndClearErrors(t *testing.T) {
 		t.Errorf("unicode body: %s", r.Body)
 	}
 
-	before := len(e.storedMessages(a))
-	for _, name := range []string{"Attach", "X-Attach", "Filename", "Delay", "X-Delay", "At", "In", "Email", "X-Email", "Call", "Template", "Cache", "Firebase", "UnifiedPush"} {
-		r := e.send("POST", "/alerts", h(map[string]string{name: "value"}), "hello")
-		wantStatus(t, name, r, 400)
-		if !strings.Contains(string(r.Body), strings.ToLower(name)) {
-			t.Errorf("%s: error %s does not name the option", name, r.Body)
+	// An option Recapito does not carry out never costs the alert: the text is stored and a notice names it.
+	for name, notice := range map[string]string{
+		"Attach": "attachment", "X-Attach": "attachment", "Delay": "delay", "X-Delay": "delay", "At": "delay", "In": "delay",
+		"Email": "email", "X-Email": "email", "Call": "call", "Template": "template", "Cache": "cache", "Firebase": "firebase", "UnifiedPush": "unifiedpush",
+	} {
+		wantStatus(t, name, e.send("POST", "/alerts", h(map[string]string{name: "10m"}), "opt "+name), 200)
+		if m := e.byText("opt " + name); len(m.Metadata.FallbackNotices) != 1 || !strings.HasPrefix(m.Metadata.FallbackNotices[0], "ntfy "+notice+" was") {
+			t.Errorf("%s: notices %q", name, m.Metadata.FallbackNotices)
 		}
 	}
-	r = e.send("POST", "/alerts?delay=10m", ntfyAuthHdr(cred), "hello")
-	wantStatus(t, "unsupported option in query", r, 400)
+	wantStatus(t, "delay in query", e.send("POST", "/alerts?delay=tomorrow,+10am", ntfyAuthHdr(cred), "later"), 200)
+	if n := e.byText("later").Metadata.FallbackNotices; len(n) != 1 || !strings.HasSuffix(n[0], "requested: tomorrow, 10am") {
+		t.Errorf("delay notice %q does not show the requested time", n)
+	}
+	wantStatus(t, "email address", e.send("POST", "/alerts", h(map[string]string{"Email": "me@example.com"}), "mail"), 200)
+	if n := strings.Join(e.byText("mail").Metadata.FallbackNotices, "|"); strings.Contains(n, "example.com") {
+		t.Errorf("notice repeats the address: %q", n)
+	}
+	for what, c := range map[string]struct {
+		hdr          map[string]string
+		path, body   string
+		text, notice string
+	}{
+		"conflicting priority": {map[string]string{"Priority": "2", "X-Priority": "5"}, "/alerts", "c1", "c1", "ntfy priority was sent more than once; the first value was used"},
+		"javascript click":     {map[string]string{"Click": "javascript:alert(1)"}, "/alerts", "c2", "c2", "ntfy click link was dropped: only http and https links are kept"},
+		"intent click":         {map[string]string{"Click": "intent://x#Intent;end"}, "/alerts", "c3", "c3", "ntfy click link was dropped: only http and https links are kept"},
+		"message in both":      {nil, "/alerts?message=a", "c4", "c4", "ntfy message was sent both as an option and as the body; the body was used"},
+		"too many tags":        {map[string]string{"Tags": strings.Repeat("a,", 30)}, "/alerts", "c5", "c5", "tags were cut to 20, of 64 characters each at most"},
+		"long title":           {map[string]string{"Title": strings.Repeat("é", 300)}, "/alerts", "c6", "c6", "title was shortened to 250 characters"},
+		"named text file":      {map[string]string{"Filename": "/tmp/out.log"}, "/alerts", "c7", "c7", "ntfy attachment out.log is shown as text"},
+		"file with message":    {map[string]string{"Filename": "a.jpg", "Message": "c8"}, "/alerts", "\xff\xd8", "c8", "ntfy attachment was not stored: a.jpg"},
+		"large file":           {map[string]string{"Filename": "b.jpg"}, "/alerts", strings.Repeat("\xff", 3<<20), "You received a file: b.jpg", "ntfy attachment was not stored: b.jpg"},
+		"large unnamed file":   {map[string]string{"Message": "c9"}, "/alerts", strings.Repeat("\xff", 1<<20), "c9", "ntfy attachment was not stored: unnamed file"},
+		"latin-1 title":        {map[string]string{"Title": "Citt\xe0"}, "/alerts", "c10", "c10", ""},
+	} {
+		wantStatus(t, what, e.send("POST", c.path, h(c.hdr), c.body), 200)
+		m := e.byText(c.text)
+		if n := strings.Join(m.Metadata.FallbackNotices, "|"); n != c.notice {
+			t.Errorf("%s: notices %q, want %q", what, n, c.notice)
+		}
+		if m.Metadata.ClickURL != "" || len(m.Metadata.Tags) > 20 || len([]rune(m.Title)) > 250 {
+			t.Errorf("%s: stored %+v", what, m)
+		}
+	}
+	if m := e.byText("c1"); m.Priority.Mapped != model.PriorityLow {
+		t.Errorf("conflicting priority stored as %s, want the first, low", m.Priority.Mapped)
+	}
 
+	before := len(e.storedMessages(a))
 	for what, c := range map[string]struct {
 		hdr  map[string]string
 		path string
@@ -298,14 +353,9 @@ func TestNtfyOptionsAndClearErrors(t *testing.T) {
 		"priority 0":            {h(map[string]string{"Priority": "0"}), "/alerts", "x", 400},
 		"priority 6":            {h(map[string]string{"Priority": "6"}), "/alerts", "x", 400},
 		"priority word":         {h(map[string]string{"Priority": "medium"}), "/alerts", "x", 400},
-		"conflicting priority":  {h(map[string]string{"Priority": "2", "X-Priority": "5"}), "/alerts", "x", 400},
-		"javascript click":      {h(map[string]string{"Click": "javascript:alert(1)"}), "/alerts", "x", 400},
-		"intent click":          {h(map[string]string{"Click": "intent://x#Intent;end"}), "/alerts", "x", 400},
 		"empty":                 {h(nil), "/alerts", "", 400},
-		"message in both":       {h(nil), "/alerts?message=a", "b", 400},
 		"invalid utf-8":         {h(nil), "/alerts", "\xff\xfe", 400},
 		"oversized":             {h(nil), "/alerts", strings.Repeat("a", 64<<10+10), 413},
-		"too many tags":         {h(map[string]string{"Tags": strings.Repeat("a,", 30)}), "/alerts", "x", 400},
 		"message header":        {h(map[string]string{"X-Message": "from header"}), "/alerts", "", 200},
 		"title only":            {h(map[string]string{"Title": "only title"}), "/alerts", "", 200},
 		"priority 1 alias":      {h(map[string]string{"Priority": "min"}), "/alerts", "x", 200},
@@ -337,12 +387,14 @@ func TestNtfyJSONPublish(t *testing.T) {
 		t.Errorf("answer %s", r.Body)
 	}
 	wantStatus(t, "other topic", e.send("POST", "/", hdr, `{"topic":"elsewhere","message":"x"}`), 403)
-	wantStatus(t, "http action", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","actions":[{"action":"http","label":"a","url":"https://e.com"}]}`), 400)
-	wantStatus(t, "attach", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","attach":"https://e.com/a.png"}`), 400)
+	wantStatus(t, "options in JSON", e.send("POST", "/", hdr, `{"topic":"alerts","message":"kept","actions":[{"action":"http","label":"a","url":"https://e.com"}],"attach":"https://e.com/a.png","delay":"10m","call":"","filename":null}`), 200)
+	if n := strings.Join(e.byText("kept").Metadata.FallbackNotices, "|"); n != "ntfy attachment was received and not applied|ntfy delay was not applied, delivered at once; requested: 10m|ntfy actions were received and not applied" {
+		t.Errorf("JSON notices %q", n)
+	}
 	wantStatus(t, "not json", e.send("POST", "/", hdr, `hello`), 400)
 	wantStatus(t, "priority 7", e.send("POST", "/", hdr, `{"topic":"alerts","message":"x","priority":7}`), 400)
-	if n := len(e.storedMessages(a)); n != 1 {
-		t.Errorf("stored %d, want 1", n)
+	if n := len(e.storedMessages(a)); n != 2 {
+		t.Errorf("stored %d, want 2", n)
 	}
 }
 
@@ -526,7 +578,7 @@ func TestGotifyAuthAndBodies(t *testing.T) {
 	fw, _ := mw.CreateFormFile("attachment", "a.txt")
 	_, _ = fw.Write([]byte("data"))
 	_ = mw.Close()
-	wantStatus(t, "multipart file", gotifyPost(e, "/message", map[string]string{"X-Gotify-Key": cred}, mw.FormDataContentType(), buf.String()), 400)
+	wantStatus(t, "multipart file", gotifyPost(e, "/message", map[string]string{"X-Gotify-Key": cred}, mw.FormDataContentType(), buf.String()), 200)
 
 	wantStatus(t, "bad header, good query", gotifyPost(e, "/message?token="+cred, map[string]string{"X-Gotify-Key": "rcp_src_wrong"}, js, `{"message":"x"}`), 401)
 	wantStatus(t, "bad query, good bearer", gotifyPost(e, "/message?token=rcp_src_wrong", map[string]string{"Authorization": "Bearer " + cred}, js, `{"message":"x"}`), 401)
@@ -538,8 +590,6 @@ func TestGotifyAuthAndBodies(t *testing.T) {
 		ctype, body string
 		want        int
 	}{
-		"priority 11":     {js, `{"message":"x","priority":11}`, 400},
-		"priority -1":     {js, `{"message":"x","priority":-1}`, 400},
 		"priority string": {js, `{"message":"x","priority":"high"}`, 400},
 		"form priority":   {"application/x-www-form-urlencoded", "message=x&priority=high", 400},
 		"empty message":   {js, `{"title":"t","message":"  "}`, 400},
@@ -556,8 +606,8 @@ func TestGotifyAuthAndBodies(t *testing.T) {
 	}
 
 	msgs := e.storedMessages(a)
-	if len(msgs) != 5 {
-		t.Fatalf("stored %d, want the 5 accepted", len(msgs))
+	if len(msgs) != 6 {
+		t.Fatalf("stored %d, want the 6 accepted", len(msgs))
 	}
 	// No title: Gotify clients show the application name, so the stored title is the integration's name.
 	if msgs[0]["title"] != "Backups" {
@@ -580,6 +630,38 @@ func TestGotifyExtrasAreNoted(t *testing.T) {
 	notices, _ := m["metadata"].(map[string]any)["fallback_notices"].([]any)
 	if len(notices) != 1 {
 		t.Errorf("metadata %v, want one fallback notice", m["metadata"])
+	}
+}
+
+// Intent: a priority Gotify itself would store, a file or a long title never cost the alert.
+func TestGotifyKeepsAlertsWithDetailsItCannotShow(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	_, cred := e.createIntegration(a, "G", "gotify")
+	hdr := map[string]string{"X-Gotify-Key": cred}
+	post := func(body string) resp { return gotifyPost(e, "/message", hdr, "application/json", body) }
+	r := post(`{"message":"high","priority":11}`)
+	wantStatus(t, "priority 11", r, 200)
+	if r.json(t)["priority"] != float64(11) {
+		t.Errorf("answer %s does not repeat the sent priority", r.Body)
+	}
+	wantStatus(t, "priority -1", post(`{"message":"low","priority":-1}`), 200)
+	wantStatus(t, "long title", post(`{"message":"title","title":"`+strings.Repeat("a", 300)+`"}`), 200)
+	ct, body := multipartBody(t, map[string]string{"message": "file", "priority": "5"}, map[string]string{"image": strings.Repeat("\xff", 1<<20)})
+	wantStatus(t, "file", gotifyPost(e, "/message", hdr, ct, body), 200)
+	for text, want := range map[string]struct {
+		mapped model.MappedPriority
+		notice string
+	}{
+		"high":  {model.PriorityUrgent, "Gotify priority 11 is outside 0-10 and was treated as urgent"},
+		"low":   {model.PriorityMin, "Gotify priority -1 is outside 0-10 and was treated as min"},
+		"title": {model.PriorityMin, "title was shortened to 250 characters"},
+		"file":  {model.PriorityDefault, "Gotify files were not stored: a.txt"},
+	} {
+		m := e.byText(text)
+		if n := strings.Join(m.Metadata.FallbackNotices, "|"); m.Priority.Mapped != want.mapped || n != want.notice {
+			t.Errorf("%s: priority %s, notices %q, want %+v", text, m.Priority.Mapped, n, want)
+		}
 	}
 }
 

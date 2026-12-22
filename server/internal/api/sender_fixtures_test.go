@@ -26,18 +26,23 @@ type senderFixture struct {
 // What each recorded sender's message must become, read from the stored messages
 // the recording run produced: title, and the start of the text.
 var senderExpectations = map[string]struct{ title, textPrefix string }{
-	"curl-discord-json-01":      {"nightly", "backup finished"},
-	"curl-discord-multipart-01": {"From curl", "multipart"},
-	"curl-slack-text-01":        {"", "slack from curl"},
-	"flaky-curl-discord-03":     {"", "after retries"},
-	"flaky-curl-slack-03":       {"", "slack after retries"},
-	"grafana-discord-01":        {"[FIRING:1] CPU high discord (e2e discord critical)", "**Firing**"},
-	"grafana-slack-01":          {"[FIRING:1] CPU high slack (e2e slack critical)", "**Firing**"},
-	"kuma-discord-02":           {"❌ Your service Closed port went down. ❌", "Service Name: Closed port"},
-	"kuma-slack-01":             {"Closed port", "*Message*\n[Closed port] [🔴 Down]"},
-	"ha-discord-01":             {"Home Assistant", "Front door opened at 08:15 ✅"},
-	"ha-slack-01":               {"", "Washer finished"},
+	"curl-discord-json-01":        {"nightly", "backup finished"},
+	"curl-discord-multipart-01":   {"From curl", "multipart"},
+	"curl-discord-unsupported-01": {"", "x"},
+	"curl-slack-text-01":          {"", "slack from curl"},
+	"flaky-curl-discord-03":       {"", "after retries"},
+	"flaky-curl-slack-03":         {"", "slack after retries"},
+	"grafana-discord-01":          {"[FIRING:1] CPU high discord (e2e discord critical)", "**Firing**"},
+	"grafana-slack-01":            {"[FIRING:1] CPU high slack (e2e slack critical)", "**Firing**"},
+	"kuma-discord-02":             {"❌ Your service Closed port went down. ❌", "Service Name: Closed port"},
+	"kuma-slack-01":               {"Closed port", "*Message*\n[Closed port] [🔴 Down]"},
+	"ha-discord-01":               {"Home Assistant", "Front door opened at 08:15 ✅"},
+	"ha-slack-01":                 {"", "Washer finished"},
 }
+
+// answeredNow lists recordings whose answer changed on purpose since they were
+// made: Recapito then refused files and components, and now keeps the text.
+var answeredNow = map[string]int{"curl-discord-unsupported-01": 204}
 
 // Intent: "tests send from Uptime Kuma, Grafana, Home Assistant and curl scripts" - replay what those senders
 // really posted (recorded by scripts/e2e-senders.sh) and require the answer the sender got then and the stored result.
@@ -80,6 +85,9 @@ func TestRecordedSenderRequestsAreAnsweredAsRecorded(t *testing.T) {
 				t.Skip("recorded request is not a POST")
 			}
 			r := e.hook(u.RequestURI(), fx.Request.Headers["Content-Type"], fx.Request.Body)
+			if now, ok := answeredNow[name]; ok {
+				fx.Response.Status = now
+			}
 			if r.Status != fx.Response.Status {
 				t.Fatalf("answered %d %q, recorded answer was %d %q", r.Status, r.Body, fx.Response.Status, fx.Response.Body)
 			}
