@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"mime"
@@ -47,6 +48,9 @@ func slackFail(w http.ResponseWriter, status int, kind hookError, _ []string) {
 type slackPayload struct {
 	Text        string            `json:"text"`
 	Blocks      []json.RawMessage `json:"blocks"`
+	Props struct {
+		Card string `json:"card"`
+	} `json:"props"`
 	Attachments []struct {
 		Blocks    []json.RawMessage `json:"blocks"`
 		Fallback  string            `json:"fallback"`
@@ -73,7 +77,8 @@ func (s *Server) handleSlack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mt == "application/x-www-form-urlencoded" {
+	// Slack and Mattermost take "payload=..." without a Content-Type too.
+	if mt == "application/x-www-form-urlencoded" || mt == "" && bytes.HasPrefix(body, []byte("payload=")) {
 		// Slack also takes the JSON document as a form field named payload.
 		form, err := url.ParseQuery(string(body))
 		if err != nil || form.Get("payload") == "" {
@@ -171,6 +176,8 @@ func slackMessage(p slackPayload) model.Message {
 		}
 		parts = append(parts, lines...)
 	}
+	// Mattermost's card is more text, shown beside the post there.
+	card := strings.TrimSpace(p.Props.Card)
 	top := strings.TrimSpace(p.Text)
 	switch {
 	case len(parts) == 0 && top != "":
@@ -183,7 +190,17 @@ func slackMessage(p slackPayload) model.Message {
 	} else if attTitle != "" && attTitle != title {
 		parts = append([]string{attTitle}, parts...)
 	}
+	if card != "" {
+		parts = append(parts, card)
+	}
 	m := model.Message{Title: title, Text: strings.Join(parts, "\n"), Priority: model.WebhookDefaultPriority()}
+	// Rocket.Chat and Slack link an attachment's title; the first link opens.
+	for _, a := range p.Attachments {
+		if hookHTTPURL(a.TitleLink) {
+			m.Metadata.ClickURL = a.TitleLink
+			break
+		}
+	}
 	if hookRunes(m.Title) > maxTitleRunes {
 		m.Text = m.Title + "\n" + m.Text
 		m.Title = hookTruncate(m.Title, maxTitleRunes)

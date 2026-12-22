@@ -8,7 +8,7 @@ This document describes the private API used by the admin web app and the [Recap
 - **Recommended host split** (example hostnames):
   - `ntfy.example.com` -> ntfy receiver routes
   - `gotify.example.com` -> Gotify receiver routes
-  - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`, `/hooks/webhook/{secret}`)
+  - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`, `/hooks/webhook/{secret}`, `/notify/{secret}`)
 - **Single-host mode**: Supported when paths are reserved (`api`, `hooks`, `healthz`, `assets` and `message` cannot be used as ntfy topics; the server refuses them when the integration is created).
 - **Transport**: HTTPS with a valid certificate behind a reverse proxy configured for long-lived SSE connections. Secret path segments (`/hooks/...`) must be masked in both server and reverse proxy logs.
 - **No bodies in logs**: Request and message bodies are never written to logs.
@@ -113,7 +113,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
     - `before_cursor` (optional `int64`): return messages with `cursor < before_cursor`, ordered descending by `cursor` (for history scrolling). Mutually exclusive with `after_cursor`.
     - `limit` (optional `int`, default `50`, max `200`).
     - `integration_id` (optional `string`): filter by source integration.
-    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, `slack`, or `webhook`.
+    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, `slack`, `webhook`, or `apprise`.
     - `min_priority` (optional `string`): filter by mapped priority (`min`, `low`, `default`, `high`, `urgent`).
     - `q` (optional `string`): plain-text substring search over `title` and `text`.
   - Response `200 OK`:
@@ -183,7 +183,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 ### 6.2 Integrations
 
 - `GET /api/v1/admin/integrations` — lists integration records, including protocol, topic when applicable, enabled state, and last received timestamp. It never returns plaintext secrets.
-- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord`, `slack` or `webhook` it also returns `webhook_url`, and the example uses that address.
+- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord`, `slack` or `webhook` it also returns `webhook_url`, and the example uses that address. For `apprise`, `webhook_url` is the `/notify/` address and `example` uses an `apprise://` address.
 - `GET /api/v1/admin/integrations/{id}` — reads one integration record without its credential.
 - `PATCH /api/v1/admin/integrations/{id}` — updates the name or enabled state.
 - `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These two responses are the only ones that disclose the credential.

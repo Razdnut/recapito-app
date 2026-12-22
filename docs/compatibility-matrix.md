@@ -11,6 +11,7 @@ Recapito implements selected receiving interfaces. A sender must let you configu
 | Discord-format webhook | JSON or multipart `payload_json`; text and selected embed fields; `204` or `200` with `?wait=true`. | Recorded sender results below; replayed against the Recapito receiver in Go tests. | No Discord account or bot integration. Files, threads, polls and interactive components are not shown; the message is still delivered and lists them. |
 | Slack-format webhook | JSON or form `payload`; text, selected blocks, and legacy attachments; `200 ok`. | Recorded sender results below; replayed against the Recapito receiver in Go tests. | No Slack account or app installation, interactive actions, or file uploads. Unsupported blocks may fall back to text. |
 | Generic webhook | `POST /hooks/webhook/<secret>` with JSON, form, multipart or text; chosen fields. | Go receiver tests; one alert from a real `prom/alertmanager:v0.28.1` with the preset fields. | No template language. Files are not stored. |
+| Apprise | `POST /notify/<credential>` or `X-Apprise-Config-ID`; JSON, form, multipart or text. | Go receiver tests; the `apprise` 2.4.0 client with JSON, form, `?v=1` and attachments. | No forwarding, saved configurations or attachments. |
 
 See the [ntfy and Gotify reference](receivers-ntfy-gotify.md) or [webhook reference](webhook-receivers.md) for precise differences. The [fixture index](../server/testdata/fixtures/README.md) records how these samples were collected. Telegram and Apprise do not have receivers in this repository version.
 

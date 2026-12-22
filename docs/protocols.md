@@ -53,6 +53,8 @@ Set `?wait=true` on the webhook URL if your caller needs a `200` with a message 
 
 ## Slack format
 
+Senders that post **Mattermost** or **Rocket.Chat** incoming webhooks use this format too: give them the Slack-format address.
+
 Choose **Slack format** and copy the complete webhook address (`/hooks/slack/<credential>`). Paste it into the sender's incoming webhook URL field. No Slack account or app installation is needed. A text notification succeeds with `200` and the response `ok`:
 
 ```bash
@@ -78,6 +80,19 @@ unset HOOK
 ```
 
 If your service uses other field names, send one notification and then choose the fields on the integration's page. See the [webhook reference](webhook-receivers.md#generic-webhook), which also covers Alertmanager.
+
+## Apprise
+
+Choose **Apprise** for a tool that already sends through [Apprise](https://github.com/caronc/apprise). Give it the address `apprises://push.example.com/<credential>` (`apprise://` without HTTPS). With the Apprise command line:
+
+```bash
+read -rsp 'Apprise integration credential: ' TOKEN; echo
+(umask 077; printf 'apprises://push.example.com/%s\n' "$TOKEN" > apprise.conf)
+apprise --config apprise.conf -t 'Backup finished' -b 'Nightly backup completed'
+unset TOKEN
+```
+
+A tool that talks to an Apprise API server takes your Recapito URL as the server and the credential as its key. See the [Apprise reference](webhook-receivers.md#apprise).
 
 ## Shared Recapito endpoint
 

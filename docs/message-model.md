@@ -11,7 +11,7 @@ Defined in `server/internal/model/message.go`:
 | `id` | `string` | Yes | Stable unique identifier generated on receipt; clients deduplicate by `id` under at-least-once delivery. |
 | `cursor` | `int64` | When persisted | Strictly increasing server sequence number used for catch-up pagination and stream resume. |
 | `source.integration_id` | `string` | Yes | Internal identifier of the integration that accepted the message. |
-| `source.protocol` | `string` | Yes | One of `ntfy`, `gotify`, `discord`, `slack`, `webhook`. |
+| `source.protocol` | `string` | Yes | One of `ntfy`, `gotify`, `discord`, `slack`, `webhook`, `apprise`. |
 | `source.name` | `string` | Optional | Human-readable integration label configured by the admin. |
 | `source.topic` | `string` | Optional | Topic name (used by `ntfy`). |
 | `received_at` | RFC3339 UTC | Yes | Server timestamp when the message was accepted. |

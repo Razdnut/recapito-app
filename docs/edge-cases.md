@@ -46,7 +46,7 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
    - A source credential used against `/api/v1/messages`, `/api/v1/events/stream`, or `/api/v1/admin/*` must return `401 Unauthorized`.
    - A device credential used to publish to any receiver or call `/api/v1/admin/*` must return `401`/`403`.
 10. **Secret path masking**:
-    - Webhook URLs (`/hooks/discord/<secret>`, `/hooks/slack/<secret>`) and Gotify query tokens (`?token=<secret>`) must never appear in server logs, error responses, reverse proxy logs, or panic traces.
+    - Webhook URLs (`/hooks/discord/<secret>`, `/hooks/slack/<secret>`, `/notify/<secret>` and the `X-Apprise-Config-ID` header) and Gotify query tokens (`?token=<secret>`) must never appear in server logs, error responses, reverse proxy logs, or panic traces.
 11. **Immediate revocation and rotation**:
     - Rotating a source credential invalidates the old credential immediately; in-flight requests after rotation fail with `401`.
     - Revoking a device credential closes its active SSE/WebSocket stream promptly and blocks catch-up requests.

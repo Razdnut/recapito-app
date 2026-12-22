@@ -25,7 +25,7 @@ export interface Sample {
   fields: { path: string; preview: string }[];
 }
 
-export type Protocol = "ntfy" | "gotify" | "discord" | "slack" | "webhook";
+export type Protocol = "ntfy" | "gotify" | "discord" | "slack" | "webhook" | "apprise";
 
 export interface CredentialResult {
   integration: Integration;

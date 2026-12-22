@@ -10,6 +10,7 @@
 			request>headers>Authorization delete
 			request>headers>Cookie delete
 			request>headers>X-Gotify-Key delete
+			request>headers>X-Apprise-Config-Id delete
 		}
 	}
 }
@@ -25,6 +26,7 @@
 			request>headers>Authorization delete
 			request>headers>Cookie delete
 			request>headers>X-Gotify-Key delete
+			request>headers>X-Apprise-Config-Id delete
 		}
 	}
 

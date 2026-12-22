@@ -64,7 +64,7 @@ Recapito has no WebSocket endpoint; the `/api/v1/events/ws` in the [private API]
 
 Some credentials travel in the request itself:
 
-- Webhook addresses carry their secret in the path: `/hooks/discord/<secret>`, `/hooks/slack/<secret>` and `/hooks/webhook/<secret>`.
+- Webhook addresses carry their secret in the path: `/hooks/discord/<secret>`, `/hooks/slack/<secret>` and `/hooks/webhook/<secret>`. Apprise uses `/notify/<secret>` or the `X-Apprise-Config-ID` header: a proxy that logs headers must leave that one out.
 - Gotify senders may put their token in the query string (`/message?token=`), and ntfy senders their message text.
 - The `Authorization`, `X-Gotify-Key` and `Cookie` headers carry credentials.
 
@@ -98,7 +98,7 @@ What the file does:
 
 - It replaces the client's `X-Forwarded-For` with the connecting address, and sets `X-Forwarded-Proto`.
 - `proxy_buffering off` sends stream lines on at once, and `proxy_read_timeout 90s` stays above the heartbeat.
-- The `recapito` log format writes `/hooks/discord/REDACTED` instead of the webhook secret and leaves out the query string. It logs no headers.
+- The `recapito` log format writes `/hooks/discord/REDACTED` instead of the webhook secret (and `/notify/REDACTED` for Apprise) and leaves out the query string. It logs no headers.
 - The error log keeps only critical entries. nginx writes the whole request line into every error entry, secret path and query included, and has no setting to leave it out. An upstream failure still shows in the access log as `502` or `504`.
 - `client_max_body_size 25m` lets senders attach files, which Recapito discards while keeping the message. With nginx's default of 1 MiB, an alert with a larger file would be refused.
 - Port 80 answers `308`, which keeps the method and body, so a sender configured with `http://` still delivers.

@@ -184,6 +184,18 @@ func (s *Server) credentialResponse(r *http.Request, i store.Integration, cred s
 		}
 		out["example"] = fmt.Sprintf("curl -H 'Content-Type: application/json' -d '%s' '%s'", body, hook)
 	}
+	if i.Protocol == "apprise" {
+		base := s.baseURL(r)
+		out["webhook_url"] = base + "/notify/" + cred
+		// Apprise writes https as apprises:// and http as apprise://.
+		scheme, rest, _ := strings.Cut(base, "://")
+		if scheme == "https" {
+			scheme = "apprises"
+		} else {
+			scheme = "apprise"
+		}
+		out["example"] = fmt.Sprintf("apprise -t 'Hello' -b 'It works' '%s://%s/%s'", scheme, rest, cred)
+	}
 	writeJSON(w, status, out)
 }
 
