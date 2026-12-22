@@ -1,0 +1,14 @@
+# Findings reviewed and kept on purpose. Each line is commit:file:rule:line.
+# None of them is a credential; see docs/security.md.
+#
+# Made-up Discord-format secret in the receive prototype's test fixture.
+2f4c2cc85faa4e6de8f7b2c0d0d08a5c562b22f1:server/internal/prototype/prototype_test.go:generic-api-key:85
+5eb1567f3974d3f3c544af1246d09e333a549914:server/internal/prototype/prototype_test.go:generic-api-key:85
+# Fixed CSRF header value that Pangolin's own API expects from every client.
+78bf45c3c5e3ec3c12521e99415af0f16843181f:scripts/proxy-smoke.sh:curl-auth-header:162
+acc2aba03919ca40e459a0cca7f3c8b72a209e33:scripts/proxy-smoke.sh:curl-auth-header:162
+# Password of a throwaway Grafana container that the sender test starts and removes.
+c2d73db05ccb4e519a99fb3945ac01774671dd04:scripts/e2e-senders.sh:curl-auth-user:154
+dea2df4ce4e75b6cb906ec873f1d533f92cc2d60:scripts/e2e-senders.sh:curl-auth-user:154
+# Password of a throwaway Gotify container that the contract test starts and removes.
+391ad0928d851d50ae97a1a04a3ed7aed62326e3:scripts/release-check/contracts.sh:curl-auth-user:147

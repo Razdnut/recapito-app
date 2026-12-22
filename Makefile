@@ -1,6 +1,10 @@
-.PHONY: image smoke-image smoke-compose smoke-proxy build check check-server check-web check-android check-release
+.PHONY: secret-scan image smoke-image smoke-compose smoke-proxy build check check-server check-web check-android check-release
 
 check: check-server check-web check-android check-release
+
+secret-scan:
+	scripts/secret-scan-test.sh "$$(command -v gitleaks)"
+	scripts/secret-scan.sh "$$(command -v gitleaks)"
 
 check-server:
 	cd server && go vet ./... && go test -count=1 ./... && go build ./...

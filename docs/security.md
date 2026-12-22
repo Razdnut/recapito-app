@@ -23,3 +23,11 @@ The admin cookie is `HttpOnly` and `SameSite=Lax`. The server stores hashes of c
 ## Treat backups as sensitive
 
 Snapshots contain message content, settings, and credential hashes. Restrict local file access, encrypt off-host copies using your backup tooling, and test restoration in isolation. After restoring old state, review integrations, sessions, and devices: credentials valid at snapshot time may become valid again. See [backup and recovery](backup.md).
+
+## Keep secrets out of the repository
+
+The Secret scan workflow runs gitleaks over every commit on every branch, for each pull request, each push to main and once a week. It also fails on files that usually hold keys or private data, such as .jks, .p12, .env files or SQLite databases. It reports only the rule, file, line and commit, never the matched text. To run it locally, install gitleaks 8.30.1 and run `scripts/secret-scan.sh "$(command -v gitleaks)"`.
+
+If it finds a real credential, revoke or rotate it first, then remove it from the files. Use Rotate key or Revoke on the integration for a source credential, revoke the phone for a device credential, and see [releasing](releasing.md) for the Android signing secrets. Removing a committed secret from history does not make it safe again: clones, forks and pull request pages keep the old commits.
+
+A finding that is not a credential, such as a made-up test value, goes in `.gitleaksignore` with a comment saying why.

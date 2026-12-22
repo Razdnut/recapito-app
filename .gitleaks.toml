@@ -1,0 +1,15 @@
+# Secret scan rules for scripts/secret-scan.sh: gitleaks' built-in rules plus
+# Recapito's own credential formats (server/internal/secret/secret.go), so a
+# real source, phone, pairing or session credential pasted into a file fails
+# the scan. Test fixtures use short made-up values that these rules skip.
+title = "Recapito secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "recapito-credential"
+description = "Recapito source, device, pairing or session credential"
+regex = '''\b(rcp_(?:src|dev|pair|sess)_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = ["rcp_src_", "rcp_dev_", "rcp_pair_", "rcp_sess_"]
