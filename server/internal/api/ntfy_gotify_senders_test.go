@@ -107,8 +107,9 @@ func TestRecordedNtfyAndGotifySenders(t *testing.T) {
 	}
 }
 
-// Intent: the maintainer chose to store icon, markdown and an actions list of only view
-// entries are accepted and noted; any other action stays refused with 400.
+// Intent: the maintainer chose to accept icon, markdown and an actions list of only view
+// entries, keep the text and note the unapplied options in metadata; any other action
+// stays refused with 400.
 func TestNtfyStoresViewActionsIconMarkdownAndRefusesOtherActions(t *testing.T) {
 	e := newEnv(t, nil)
 	a := e.login()
@@ -136,6 +137,10 @@ func TestNtfyStoresViewActionsIconMarkdownAndRefusesOtherActions(t *testing.T) {
 		{"header quoted semicolon", h("Actions", `view, "Open; now", "https://e.com/?a=1;b=2"`), "/alerts", "h4", 200, "h4", viewNotice},
 		{"header json array", h("Actions", `[{"action":"view","label":"a","url":"https://e.com"}]`), "/alerts", "h5", 200, "h5", viewNotice},
 		{"header empty json array", h("Actions", `[]`), "/alerts", "h6", 200, "h6", ""},
+		{"header escaped quote", h("Actions", `view, "Say \"hi\"; now", https://e.com`), "/alerts", "h7", 200, "h7", viewNotice},
+		{"header unfinished quote", h("Actions", `view, "Open, https://e.com`), "/alerts", "x", 400, "", ""},
+		{"header repeated kind, http last", h("Actions", "action=view, label=a, action=http, url=https://e.com"), "/alerts", "x", 400, "", ""},
+		{"header repeated kind, view last", h("Actions", "action=http, label=a, action=view, url=https://e.com"), "/alerts", "h8", 200, "h8", viewNotice},
 		{"header http", h("Actions", "view, Open, https://e.com; http, Go, https://e.com"), "/alerts", "x", 400, "", ""},
 		{"header keyed http", h("Actions", "label=Go, action=http, url=https://e.com"), "/alerts", "x", 400, "", ""},
 		{"header quoted http after semicolon", h("Actions", `view, "a;b", https://e.com; broadcast, c`), "/alerts", "x", 400, "", ""},

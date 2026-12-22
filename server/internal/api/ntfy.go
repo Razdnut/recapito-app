@@ -54,21 +54,29 @@ var ntfyUnsupported = []string{
 // ntfyJSONUnsupported are the JSON-publish fields matching ntfyUnsupported.
 var ntfyJSONUnsupported = []string{"attach", "filename", "delay", "email", "call", "template", "sequence_id"}
 
-// Icon, markdown and view actions are stored as text with a fallback notice
-// (Uptime Kuma sends a view action for every monitor with a URL). Any other
-// action kind, which would act on the sender's behalf, stays refused.
+// Icon, markdown and view actions are accepted (Uptime Kuma sends a view
+// action for every monitor with a URL). The text is stored as sent, the icon
+// URL and action details are discarded, and the message's metadata records a
+// fallback notice. Any other action kind, which would act on the sender's
+// behalf, stays refused.
 const ntfyActionsError = "unsupported ntfy option: actions (only view actions are accepted)"
 
 // ntfySplit cuts s at any rune of seps that is outside quotes. A quote opens
 // only where a value starts (after the start, "=", "," or ";"), so an
-// apostrophe inside an unquoted label does not swallow the rest.
-func ntfySplit(s, seps string) []string {
-	var parts []string
+// apostrophe inside an unquoted label does not swallow the rest. A backslash
+// makes the next rune literal, so an escaped quote or separator does not
+// close or cut anything. ok is false when a quote is never closed.
+func ntfySplit(s, seps string) (parts []string, ok bool) {
 	var quote rune
+	escaped := false
 	start := 0
 	prev := ';'
 	for i, r := range s {
 		switch {
+		case escaped:
+			escaped = false
+		case r == '\\':
+			escaped = true
 		case quote != 0:
 			if r == quote {
 				quote = 0
@@ -83,23 +91,31 @@ func ntfySplit(s, seps string) []string {
 			prev = r
 		}
 	}
-	return append(parts, s[start:])
+	return append(parts, s[start:]), quote == 0
 }
 
-// ntfyActionKind returns the kind of one header-form action: the value of an
-// "action=" field wherever it stands, otherwise the first field when it is bare.
-func ntfyActionKind(entry string) string {
-	fields := ntfySplit(entry, ",")
+// ntfyActionKind returns the kind of one header-form action: the value of the
+// last "action=" field, which wins as in ntfy when a kind is repeated,
+// otherwise the first field when it is bare. ok is false for an unfinished quote.
+func ntfyActionKind(entry string) (kind string, ok bool) {
+	fields, ok := ntfySplit(entry, ",")
+	if !ok {
+		return "", false
+	}
+	named := false
 	for _, f := range fields {
-		if k, v, ok := strings.Cut(f, "="); ok && strings.EqualFold(strings.TrimSpace(k), "action") {
-			return strings.ToLower(strings.Trim(strings.TrimSpace(v), `"'`))
+		if k, v, has := strings.Cut(f, "="); has && strings.EqualFold(strings.TrimSpace(k), "action") {
+			kind, named = strings.ToLower(strings.Trim(strings.TrimSpace(v), `"'`)), true
 		}
+	}
+	if named {
+		return kind, true
 	}
 	first := strings.TrimSpace(fields[0])
 	if strings.Contains(first, "=") {
-		return ""
+		return "", true
 	}
-	return strings.ToLower(strings.Trim(first, `"'`))
+	return strings.ToLower(strings.Trim(first, `"'`)), true
 }
 
 // ntfyActionCount counts the entries of an actions option, in the JSON form
@@ -125,11 +141,15 @@ func ntfyActionCount(jsonList []byte, header string) (n int, ok bool) {
 		}
 		return len(list), true
 	}
-	for _, e := range ntfySplit(header, ";\n") {
+	entries, ok := ntfySplit(header, ";\n")
+	if !ok {
+		return 0, false
+	}
+	for _, e := range entries {
 		if strings.TrimSpace(e) == "" {
 			continue
 		}
-		if ntfyActionKind(e) != "view" {
+		if kind, ok := ntfyActionKind(e); !ok || kind != "view" {
 			return 0, false
 		}
 		n++

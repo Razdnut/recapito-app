@@ -6,11 +6,11 @@ Recorded against the source tree at the commit that added this file. Rerun the s
 
 ## ntfy 2.38.4
 
-Run by `scripts/release-check/contracts.sh`: the same request goes to a real ntfy server (default access denied, admin token) and to Recapito, and status, content type and JSON key set are compared. 23 cases: 13 answer the same, 10 differ. The script fails if a case's relation differs from the one it states, so a new difference cannot pass unseen.
+Run by `scripts/release-check/contracts.sh`: the same request goes to a real ntfy server (default access denied, admin token) and to Recapito, and status, content type and JSON key set are compared. 23 cases: 13 answer the same, 10 differ. The script fails if a case's relation differs from the one it states, so a new difference cannot pass unseen. The counts and tables below are the archived results of the run at the commit above. Since then the script replaced its `Actions` case (a `view` entry) with an `http` entry, because Recapito now accepts `view` actions; rerun it to refresh the tables.
 
 | Area | Result |
 | --- | --- |
-| Fields | `title`, `message`, `priority`, `tags`, `click`, `markdown` and the aliases `t`, `p`, `ta`, as headers, query parameters and JSON, answer with the same status and keys. |
+| Fields | `title`, `message`, `priority`, `tags`, `click` and the aliases `t`, `p`, `ta`, as headers, query parameters and JSON, answer with the same status and keys. |
 | Auth | Bearer token and Basic with the token as password answer the same. |
 | Answer | JSON publish leaves out `priority` when it is `3`; ntfy repeats it. The `link` key is ignored in the comparison. |
 
@@ -22,7 +22,7 @@ Deviations, each a case in the script:
 - Topic with invalid characters: ntfy `404`, Recapito `403`.
 - A topic other than the credential's: an ntfy admin token may publish, Recapito answers `403` by design.
 - `DELETE`: ntfy `404` JSON, Recapito `405` plain text.
-- `Delay` header and `Actions` with an `http` entry: ntfy acts on them, Recapito refuses with `400`. The contract script checks only these two; `broadcast` entries and the accepted options are covered by receiver tests, not by it. `view` actions, `Icon` and `Markdown` are accepted: the text is stored as sent, the icon URL and action details are discarded, and only the API metadata records a fallback notice.
+- `Delay` header, and `Actions` with an `http` entry: ntfy acts on them, Recapito refuses with `400`. The archived run sent a `view` entry for the second; the current script sends `http`. `broadcast` entries are covered by receiver tests, not by the script. `view` actions, `Icon` and `Markdown` are accepted: the text is stored as sent, the icon URL and action details are discarded, and only the API metadata records a fallback notice.
 - Empty body: ntfy `200`, Recapito `400`.
 - A 100 000-byte body: ntfy `400`, Recapito `413`.
 
