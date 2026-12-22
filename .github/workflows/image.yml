@@ -11,6 +11,8 @@ on:
       - scripts/smoke-image.sh
       - scripts/smoke-compose.sh
       - scripts/release-check/image.sh
+      - scripts/image-workflow-test.sh
+      - scripts/testdata/ghcr-image-index.json
       - .github/workflows/image.yml
   push:
     branches: [main]
@@ -24,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Publish job's manifest check, run with a stand-in docker
+        run: scripts/image-workflow-test.sh
       - uses: docker/setup-buildx-action@v3
       - name: Build two versions of the image
         run: |
