@@ -22,7 +22,7 @@ Deviations, each a case in the script:
 - Topic with invalid characters: ntfy `404`, Recapito `403`.
 - A topic other than the credential's: an ntfy admin token may publish, Recapito answers `403` by design.
 - `DELETE`: ntfy `404` JSON, Recapito `405` plain text.
-- `Delay` and `Actions` headers: ntfy acts on them, Recapito refuses with `400`.
+- `Delay` header, and `Actions` with an `http` or `broadcast` entry: ntfy acts on them, Recapito refuses with `400`. `view` actions, `Icon` and `Markdown` are accepted and stored with a fallback notice.
 - Empty body: ntfy `200`, Recapito `400`.
 - A 100 000-byte body: ntfy `400`, Recapito `413`.
 

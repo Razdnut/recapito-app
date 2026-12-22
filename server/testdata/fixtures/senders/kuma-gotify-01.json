@@ -1,0 +1,22 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/message?token={secret}",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "axios/0.32.0"
+    },
+    "body": "{\"message\":\"down\",\"priority\":8,\"title\":\"Uptime-Kuma\"}"
+  },
+  "response": {
+    "status": 200,
+    "body": ""
+  },
+  "meta": {
+    "image": "louislam/uptime-kuma:2.5.13",
+    "label": "kuma-gotify",
+    "sender": "uptime-kuma",
+    "protocol": "gotify",
+    "note": "default form priority 8"
+  }
+}

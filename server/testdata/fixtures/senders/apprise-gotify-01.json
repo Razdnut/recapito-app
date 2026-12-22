@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/message",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Apprise",
+      "X-Gotify-Key": "{secret}"
+    },
+    "body": "{\"priority\": 5, \"title\": \"Backup finished\", \"message\": \"Nightly backup completed\"}"
+  },
+  "response": {
+    "status": 200,
+    "body": ""
+  },
+  "meta": {
+    "image": "apprise 2.1.0",
+    "label": "apprise-gotify",
+    "sender": "apprise",
+    "protocol": "gotify",
+    "forms": "gotify://host/credential; gotify://host:port/credential",
+    "note": "credential sent in X-Gotify-Key"
+  }
+}

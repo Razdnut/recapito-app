@@ -129,7 +129,7 @@ run_ntfy() {
   case_ ntfy "malformed JSON publish on /" same -X POST "${A[@]}" -d '{"topic":' @BASE/ -- -X POST "${A[@]}" -d '{"topic":' @BASE/
   case_ ntfy "JSON publish, topic missing" differs -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/ -- -X POST "${A[@]}" -d '{"message":"no topic"}' @BASE/
   case_ ntfy "unsupported header Delay" differs -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Delay: 10m' -d 'x' @BASE/alerts
-  case_ ntfy "unsupported header Actions" differs -X POST "${A[@]}" -H 'Actions: view, Open, https://example.com' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Actions: view, Open, https://example.com' -d 'x' @BASE/alerts
+  case_ ntfy "unsupported http action" differs -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts -- -X POST "${A[@]}" -H 'Actions: http, Go, https://example.com' -d 'x' @BASE/alerts
   case_ ntfy "empty body, no title" differs -X POST "${A[@]}" @BASE/alerts -- -X POST "${A[@]}" @BASE/alerts
   case_ ntfy "oversized body (100 000 bytes)" differs -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts -- -X POST "${A[@]}" --data-binary "$(head -c 100000 /dev/zero | tr '\0' a)" @BASE/alerts
   case_ ntfy "topic with invalid characters" differs -X POST "${A[@]}" -d x '@BASE/bad%20topic' -- -X POST "${A[@]}" -d x '@BASE/bad%20topic'

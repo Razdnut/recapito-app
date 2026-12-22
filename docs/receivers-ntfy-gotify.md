@@ -31,7 +31,8 @@ Two aliases of one option with different values give `400`, so a sender never si
 
 Deviations from ntfy 2.38.4:
 
-- Unsupported options are refused with `400` naming the option: `Attach`, `Filename`, `Delay`/`At`/`In`, `Actions`, `Email`, `Call`, `Markdown`, `Icon`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). ntfy would act on them.
+- Unsupported options are refused with `400` naming the option: `Attach`, `Filename`, `Delay`/`At`/`In`, `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). ntfy would act on them.
+- `Icon`, `Markdown` and an `Actions` list made only of `view` entries are accepted. The text is stored and the message carries the notice "ntfy icon, markdown, view actions were received and not applied" (naming only what was sent), as Gotify extras and Slack buttons are kept. Any other action (`http`, `broadcast`) is refused with `400` "unsupported ntfy option: actions (only view actions are accepted)". An icon that is not an `http` or `https` URL is refused with `400`. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
 - An empty body with no title is `400`; ntfy stores the text `triggered`.
 - `since` accepts `all`, `latest`, `none`, a duration (`10m`, `2h`, `1d`), a Unix timestamp, or a message id. An id that is no longer stored returns everything retained. Without `poll=1` the default is `none`; with it, `all`.
 - `/sse`, `/raw` and `/ws` do not exist. Message ids are opaque strings (`msg_…`), not 12 characters.

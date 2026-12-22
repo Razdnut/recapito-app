@@ -59,6 +59,9 @@ func TestRecordedSenderRequestsAreAnsweredAsRecorded(t *testing.T) {
 		if fx.Meta["injected_fault"] == true {
 			continue // the recorder's own 503, never reached the server
 		}
+		if _, ok := fx.Meta["protocol"]; ok {
+			continue // ntfy and Gotify recordings: TestRecordedNtfyAndGotifySenders
+		}
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, nil)
 			a := e.login()

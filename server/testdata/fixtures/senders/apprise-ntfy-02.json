@@ -1,0 +1,24 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Apprise",
+      "Authorization": "Basic {basic:user}"
+    },
+    "body": "{\"topic\": \"alerts\", \"title\": \"Backup finished\", \"message\": \"Nightly backup completed\"}"
+  },
+  "response": {
+    "status": 200,
+    "body": ""
+  },
+  "meta": {
+    "image": "apprise 2.1.0",
+    "label": "apprise-ntfy",
+    "sender": "apprise",
+    "protocol": "ntfy",
+    "forms": "ntfy://user:credential@host/topic",
+    "note": "credential sent as the Basic password"
+  }
+}
