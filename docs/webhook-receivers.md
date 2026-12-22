@@ -1,6 +1,6 @@
-# Discord- and Slack-format receivers
+# Webhook receivers
 
-Recapito accepts a subset of two webhook formats. No Discord or Slack account is involved and nothing is forwarded to either service: a sender that lets you set the webhook URL can post to Recapito instead.
+Recapito has a [generic webhook](#generic-webhook) and accepts a subset of two webhook formats. No Discord or Slack account is involved and nothing is forwarded to either service: a sender that lets you set the webhook URL can post to Recapito instead.
 
 ## Addresses and secrets
 
@@ -46,6 +46,41 @@ Content types: `application/json`, or `application/x-www-form-urlencoded` with t
 | `channel`, `username`, `icon_emoji`, `thread_ts`, `mrkdwn` | Ignored. Text is stored as typed, including Slack's `*bold*` and `<url|label>` markup, and is always shown as plain text. |
 
 Answers are plain text: `200 ok`, or one of `invalid_payload` (`400`, also invalid JSON, too many blocks, text over 32,768 characters), `no_text` (`400`), `payload_too_large` (`413`), `invalid_token` (`403`), `action_prohibited` (`403`), `rate_limited` (`429` with `Retry-After`), `service_unavailable` (`503`, nothing stored).
+
+## Generic webhook
+
+For a service that can only POST to an address. Create a `webhook` integration and give the service `POST /hooks/webhook/<secret>`. The secret works like the ones above.
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message":"0 errors"}' "$HOOK"
+```
+
+| Body | How it is read |
+|---|---|
+| JSON object or array | Fields, as below. |
+| `application/x-www-form-urlencoded`, `multipart/form-data` | Each form field is a field. Files are discarded, up to 25 MiB, with a notice. |
+| Anything else | The body is the message text. A body that says it is JSON and is not gets a notice too. |
+
+Without a chosen field, the title comes from `title` or `subject`, and the text from `message`, `text` or `body`. When there is no text field, the whole payload is shown, formatted.
+
+**Choosing fields.** After one delivery, the integration's page lists the values in the last payload. Set the path of the title, text, priority and link, such as `alerts.0.labels.alertname`; a number steps into a list, and `a|b` takes the first of the two that is there. There is no template language, and a key containing a dot or `|` cannot be chosen. A chosen field missing from a payload does not lose the alert: it is detected as above and a notice says so.
+
+Priority accepts `1`–`5` and `min`, `low`, `default`, `normal`, `info`, `high`, `warning`, `warn`, `urgent`, `max`, `critical`, `error`. Anything else is `default`, with a notice. A link must be `http` or `https`.
+
+**Alertmanager.** Select **Use Alertmanager fields**, save, and point a `webhook_configs` receiver at the address:
+
+```yaml
+receivers:
+  - name: recapito
+    webhook_configs:
+      - url: https://push.example.com/hooks/webhook/<secret>
+```
+
+The title is the group's summary or alert name, the text its description, the priority its `severity` label, and the link the Alertmanager address. A resolved notification keeps the same severity; its text says `resolved` when the group has no shared description or summary.
+
+**Answers.** `200` with `{"id":"msg_…"}`. An empty request is `400`, text fields over the body limit `413`, too many requests `429`, and `503` means nothing was stored.
+
+**The last payload** is kept so you can choose fields. Only the signed-in admin can read it. It is deleted after the retention time, when you clear the history, and with the integration.
 
 ## Retries
 

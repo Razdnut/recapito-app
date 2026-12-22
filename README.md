@@ -52,6 +52,7 @@ Once the health check returns `{"status":"ok"}`, open <http://127.0.0.1:8080> an
 | **Gotify** | `POST /message` with an application token | Fixtures from Gotify **3.2.0**. No app management or Gotify client stream. |
 | **Discord webhook** | Custom URL with text and a subset of embeds | Recorded sender tests with Kuma, Grafana, Home Assistant `rest_command`, and curl. Files, threads, and interactive components are noted, not shown. |
 | **Slack webhook** | Custom URL with text, selected blocks, and legacy attachments | Recorded sender tests with the same tools. Unsupported blocks may fall back to text; no Slack account, OAuth, or interactive actions. |
+| **Any webhook** | JSON, form or text on a secret address, with fields you pick from the last payload | Tested with real Alertmanager **0.28.1**. No template language. |
 
 See the [versioned compatibility matrix](docs/compatibility-matrix.md) for what each sender test exercised. This is not a drop-in replacement for any of the upstream servers or official clients. The [Recapito Android app](docs/android.md#pair-with-your-server) pairs with your server and receives notifications from your integrations.
 

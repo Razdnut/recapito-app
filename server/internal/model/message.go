@@ -14,12 +14,13 @@ const (
 	ProtocolGotify  Protocol = "gotify"
 	ProtocolDiscord Protocol = "discord"
 	ProtocolSlack   Protocol = "slack"
+	ProtocolWebhook Protocol = "webhook"
 )
 
 // Valid reports whether p is one of the supported inbound protocols.
 func (p Protocol) Valid() bool {
 	switch p {
-	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack:
+	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack, ProtocolWebhook:
 		return true
 	default:
 		return false

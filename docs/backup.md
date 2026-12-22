@@ -52,6 +52,8 @@ If restore fails validation, inspect the error before restarting. Restore drills
 
 ## Update and roll back
 
+The release after 0.2.0 adds the generic webhook and changes the database. Back up before installing it: once it has started, 0.2.0 and older refuse the database.
+
 1. Take a backup and record the current version. For Compose, use `docker compose exec recapito recapito version`; for systemd, use `/usr/local/bin/recapito version`.
 2. For Compose, select the new tag. In a folder written by `deploy/generate-compose.sh`, run it again with `--force`, the same `--out` and `--data`, and the new `--version`; for the `deploy/` example, set `RECAPITO_VERSION` in `.env`. Then run `docker compose pull recapito && docker compose up -d recapito`. For systemd, save the old binary, install the new one, then restart `recapito.service`.
 3. Check `/healthz`, sign in, and confirm a test delivery on the new version.

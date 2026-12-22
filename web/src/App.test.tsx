@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
-import type { Integration, Message, Settings } from "./api";
+import type { Integration, Message, Sample, Settings } from "./api";
 
 interface Call {
   method: string;
@@ -14,7 +14,7 @@ interface Call {
 
 // A stand-in for the server's admin API shapes (docs/private-api.md section 6),
 // with the failures the real server produces.
-function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?: Settings } = {}) {
+function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?: Settings; sample?: Sample } = {}) {
   const calls: Call[] = [];
   let loggedIn = opts.loggedIn ?? false;
   const integrations: Integration[] = [];
@@ -43,6 +43,13 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
       const i = mk(body.name, body.protocol, body.topic);
       integrations.push(i);
       return json(201, { integration: i, credential: "rcp_src_SECRETVALUE1", ingest_url: "x", example: "x" });
+    }
+    const w = /^\/api\/v1\/admin\/integrations\/([^/]+)\/(mapping|sample)$/.exec(path);
+    if (w) {
+      if (w[2] === "sample") return opts.sample ? json(200, opts.sample) : json(404, { error: { code: "not_found", message: "Not found." } });
+      const i = integrations.find((x) => x.id === w[1])!;
+      i.mapping = body;
+      return json(200, { integration: i });
     }
     const m = /^\/api\/v1\/admin\/integrations\/([^/]+)(\/\w+)?$/.exec(path);
     if (m) {
@@ -297,5 +304,36 @@ describe("settings", () => {
     await save();
     await screen.findByRole("status");
     expect(patches(calls).map((c) => c.body)).toEqual([{ retention_hours: 13 }]);
+  });
+});
+
+describe("webhook fields", () => {
+  async function createWebhook(sample?: Sample) {
+    const { calls } = fakeServer({ loggedIn: true, sample });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Name"), "Alerts");
+    await user.click(screen.getByRole("radio", { name: /For any service/ }));
+    await user.click(screen.getByRole("button", { name: "Create integration" }));
+    await screen.findByRole("heading", { name: "Fields" });
+    return { calls, user };
+  }
+
+  it("saves the Alertmanager preset", async () => {
+    const { calls, user } = await createWebhook();
+    expect(screen.getByText(/Nothing yet/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Use Alertmanager fields" }));
+    await user.click(screen.getByRole("button", { name: "Save fields" }));
+    await screen.findByText(/Fields saved/);
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(put.csrf).toBe("csrf-1");
+    expect(put.body).toMatchObject({ priority: "commonLabels.severity", link: "externalURL" });
+  });
+
+  it("shows the last payload as text", async () => {
+    await createWebhook({ received_at: "2026-12-21T08:00:00Z", body: '{"a":"<img src=x>"}', fields: [{ path: "a", preview: "<img src=x>" }] });
+    expect(await screen.findByRole("rowheader", { name: "a" })).toBeTruthy();
+    expect(screen.getByRole("cell", { name: "<img src=x>" })).toBeTruthy();
+    expect(document.querySelector("img")).toBeNull();
   });
 });

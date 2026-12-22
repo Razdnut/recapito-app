@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -134,22 +135,29 @@ type Integration struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	RotatedAt      *time.Time `json:"rotated_at,omitempty"`
 	LastReceivedAt *time.Time `json:"last_received_at,omitempty"`
+	Mapping        *Mapping   `json:"mapping,omitempty"`
 }
 
-const integrationCols = "id, name, protocol, topic, enabled, credential_hint, created_at, rotated_at, last_received_at"
+const integrationCols = "id, name, protocol, topic, enabled, credential_hint, created_at, rotated_at, last_received_at, mapping"
 
 func scanIntegration(row interface{ Scan(...any) error }) (Integration, error) {
 	var i Integration
 	var created int64
 	var rot, last sql.NullInt64
 	var enabled int
-	if err := row.Scan(&i.ID, &i.Name, &i.Protocol, &i.Topic, &enabled, &i.CredentialHint, &created, &rot, &last); err != nil {
+	var mapping string
+	if err := row.Scan(&i.ID, &i.Name, &i.Protocol, &i.Topic, &enabled, &i.CredentialHint, &created, &rot, &last, &mapping); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Integration{}, ErrNotFound
 		}
 		return Integration{}, err
 	}
 	i.Enabled = enabled == 1
+	if mapping != "" {
+		if err := json.Unmarshal([]byte(mapping), &i.Mapping); err != nil {
+			return Integration{}, fmt.Errorf("integration %s: mapping: %w", i.ID, err)
+		}
+	}
 	i.CreatedAt = time.UnixMilli(created).UTC()
 	i.RotatedAt = nullTime(rot)
 	i.LastReceivedAt = nullTime(last)
@@ -186,7 +194,7 @@ func (s *Store) CreateIntegration(ctx context.Context, name, protocol, topic str
 		if !ValidNtfyTopic(topic) {
 			return Integration{}, "", ErrInvalid
 		}
-	case "gotify", "discord", "slack":
+	case "gotify", "discord", "slack", "webhook":
 	default:
 		return Integration{}, "", ErrInvalid
 	}

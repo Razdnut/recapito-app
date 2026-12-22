@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type CredentialResult, type Integration, type Message } from "./api";
 import { freshCredentials } from "./fresh";
+import { FieldMapping } from "./FieldMapping";
 import { endpointFor, exampleFor, interimExample, protocolInfo } from "./protocols";
 import { CodeBlock, CopyField, errorText, when } from "./ui";
 
@@ -124,6 +125,8 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
           </>
         )}
       </section>
+
+      {integration.protocol === "webhook" && <FieldMapping integration={integration} />}
 
       <section className="card" aria-label="Manage">
         <h2>Manage</h2>

@@ -8,9 +8,24 @@ export interface Integration {
   created_at: string;
   rotated_at?: string;
   last_received_at?: string;
+  mapping?: Mapping;
 }
 
-export type Protocol = "ntfy" | "gotify" | "discord" | "slack";
+/** Which payload fields fill a webhook message; an empty one is detected. */
+export interface Mapping {
+  title?: string;
+  text?: string;
+  priority?: string;
+  link?: string;
+}
+
+export interface Sample {
+  received_at: string;
+  body: string;
+  fields: { path: string; preview: string }[];
+}
+
+export type Protocol = "ntfy" | "gotify" | "discord" | "slack" | "webhook";
 
 export interface CredentialResult {
   integration: Integration;
@@ -127,6 +142,9 @@ export const api = {
   devices: () => call<{ devices: Device[] }>("GET", "/api/v1/admin/devices"),
   pairingToken: () => call<PairingToken>("POST", "/api/v1/admin/devices/pairing-token"),
   revokeDevice: (id: string) => call<void>("DELETE", `/api/v1/admin/devices/${encodeURIComponent(id)}`),
+  setMapping: (id: string, m: Mapping) =>
+    call<{ integration: Integration }>("PUT", `/api/v1/admin/integrations/${encodeURIComponent(id)}/mapping`, m),
+  sample: (id: string) => call<Sample>("GET", `/api/v1/admin/integrations/${encodeURIComponent(id)}/sample`),
   settings: () => call<Settings>("GET", "/api/v1/admin/settings"),
   updateSettings: (change: Partial<Settings>) => call<Settings>("PATCH", "/api/v1/admin/settings", change),
 };

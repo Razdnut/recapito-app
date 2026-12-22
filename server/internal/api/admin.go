@@ -172,12 +172,15 @@ func (s *Server) credentialResponse(r *http.Request, i store.Integration, cred s
 		"example":     fmt.Sprintf("curl -H 'Authorization: Bearer %s' -H 'Content-Type: application/json' -d '{\"title\":\"Hello\",\"text\":\"It works\"}' %s", cred, ingest),
 	}
 	// A webhook integration is addressed by its secret path; the URL is as secret as the credential.
-	if i.Protocol == "discord" || i.Protocol == "slack" {
+	if i.Protocol == "discord" || i.Protocol == "slack" || i.Protocol == "webhook" {
 		hook := s.baseURL(r) + "/hooks/" + i.Protocol + "/" + cred
 		out["webhook_url"] = hook
 		body := `{"content":"Hello from curl"}`
-		if i.Protocol == "slack" {
+		switch i.Protocol {
+		case "slack":
 			body = `{"text":"Hello from curl"}`
+		case "webhook":
+			body = `{"title":"Hello","message":"It works"}`
 		}
 		out["example"] = fmt.Sprintf("curl -H 'Content-Type: application/json' -d '%s' '%s'", body, hook)
 	}

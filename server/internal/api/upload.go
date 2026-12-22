@@ -23,6 +23,9 @@ const (
 
 var errMultipart = errors.New("multipart body is not valid")
 
+// isFilePart is the usual way to tell a file from a form field.
+func isFilePart(p *multipart.Part) bool { return p.FileName() != "" }
+
 // uploadForm is what a multipart request holds once its files are discarded.
 type uploadForm struct {
 	values    map[string][]string

@@ -64,7 +64,7 @@ Recapito has no WebSocket endpoint; the `/api/v1/events/ws` in the [private API]
 
 Some credentials travel in the request itself:
 
-- Discord- and Slack-format webhook addresses carry their secret in the path: `/hooks/discord/<secret>` and `/hooks/slack/<secret>`.
+- Webhook addresses carry their secret in the path: `/hooks/discord/<secret>`, `/hooks/slack/<secret>` and `/hooks/webhook/<secret>`.
 - Gotify senders may put their token in the query string (`/message?token=`), and ntfy senders their message text.
 - The `Authorization`, `X-Gotify-Key` and `Cookie` headers carry credentials.
 
