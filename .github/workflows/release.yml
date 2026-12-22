@@ -135,6 +135,8 @@ jobs:
               cat dist/notes.md
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Licence files for the release
+        run: cp LICENSE THIRD-PARTY-NOTICES dist/
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -170,7 +172,7 @@ jobs:
           VERSION: ${{ needs.apk.outputs.version }}
           PRERELEASE: ${{ needs.apk.outputs.prerelease }}
         run: |
-          files=("dist/recapito-$VERSION.apk" dist/SHA256SUMS)
+          files=("dist/recapito-$VERSION.apk" dist/SHA256SUMS dist/THIRD-PARTY-NOTICES)
           flags=(--title "Recapito $VERSION" --notes-file dist/notes.md)
           [ "$PRERELEASE" = true ] && flags+=(--prerelease)
           # A re-run after a failed upload replaces the assets of the release it already made.

@@ -8,7 +8,7 @@
     <a href="https://github.com/Razdnut/Recapito/actions/workflows/ci.yml"><img src="docs/images/badge-checks.svg" alt="CI workflow"></a>
     <a href="https://github.com/Razdnut/Recapito/actions/workflows/image.yml"><img src="docs/images/badge-alpine.svg" alt="Alpine image workflow"></a>
   </p>
-  <p><a href="#quick-start">Quick start</a> · <a href="#sender-compatibility">Compatibility</a> · <a href="docs/README.md">Documentation</a> · <a href="#in-italiano">Italiano</a></p>
+  <p><a href="#quick-start">Quick start</a> · <a href="#sender-compatibility">Compatibility</a> · <a href="docs/README.md">Documentation</a> · <a href="#license">License</a> · <a href="#in-italiano">Italiano</a></p>
 </div>
 
 Recapito receives alerts from tools that let you configure a destination URL. Point them at your server, then see what arrived in the admin web app. Nothing is forwarded to Discord or Slack.
@@ -72,6 +72,28 @@ The **Integrations** screen shows the last delivery time for each sender and let
 
 Start with the [documentation index](docs/README.md) for the full guide, including [configuration](docs/server-core.md#configuration) and [contributor checks](docs/development.md).
 
+## License
+
+Recapito is free software under the GNU Affero General Public License, version 3 or (at your option) any later version. The full text is in [LICENSE](LICENSE).
+
+- Any use is allowed, including commercial use.
+- If you distribute a modified version, or let people use a modified version over a network, offer its recipients, or its remote users, the complete corresponding source under this same license.
+- A copy you keep for yourself and do not share can stay private.
+- The Recapito name and logo follow the same license as the code.
+
+Third-party notices are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+
 ## In italiano
 
 Recapito raccoglie gli avvisi dei tuoi strumenti su un server che gestisci tu. Puoi usare gli endpoint ntfy e Gotify o alcuni formati webhook di Discord e Slack, senza inoltrare i messaggi a quei servizi. Per provarlo, segui [l'avvio rapido con Docker](#quick-start). Per un'installazione in rete, genera i file [Compose con HTTPS](docs/install.md#compose-with-caddy) con il tuo dominio, la porta e la cartella dei dati, oppure usa nginx, Traefik o Pangolin come [reverse proxy](docs/reverse-proxy.md). [L'app Android di Recapito](docs/android.md#pair-with-your-server) si abbina al tuo server e riceve le notifiche delle tue integrazioni.
+
+## Licenza
+
+Recapito è software libero, rilasciato sotto la GNU Affero General Public License, versione 3 o (a tua scelta) qualsiasi versione successiva. Il testo completo è in [LICENSE](LICENSE).
+
+- È permesso ogni uso, compreso quello commerciale.
+- Se distribuisci una versione modificata, o la metti a disposizione in rete, devi offrire a chi la riceve, o a chi la usa da remoto, il sorgente completo corrispondente con la stessa licenza.
+- Una copia che tieni per te e non condividi può restare privata.
+- Il nome e il logo di Recapito seguono la stessa licenza del codice.
+
+Gli avvisi di terze parti sono in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

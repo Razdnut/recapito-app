@@ -31,10 +31,12 @@ FROM alpine:3.24
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Recapito" \
       org.opencontainers.image.description="Self-hosted notification server for ntfy, Gotify, Discord-format and Slack-format senders" \
-      org.opencontainers.image.version="$VERSION"
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later"
 # Numeric user: no passwd entry is needed, so no RUN step (and no emulation) here.
 COPY --from=server /out/recapito /usr/local/bin/recapito
 COPY --from=server --chown=10001:10001 /out/data /data
+COPY LICENSE THIRD-PARTY-NOTICES /usr/share/licenses/recapito/
 USER 10001:10001
 ENV RECAPITO_DB=/data/recapito.db \
     RECAPITO_ADDR=:8080
