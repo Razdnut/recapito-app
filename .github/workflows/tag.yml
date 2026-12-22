@@ -1,0 +1,61 @@
+name: Tag new version
+
+# Releases main when the VERSION file names a version that has no tag yet: once
+# CI has passed on that commit and the secret scan is clean, it pushes the tag
+# and starts the Release workflow on it. See docs/releasing.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag-new-version
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag and start the release
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+      actions: write # start release.yml, which a tag pushed here does not
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # The secret scan needs every commit, branch and tag.
+          fetch-depth: 0
+      - id: version
+        name: Version to release
+        run: scripts/release-tag.sh | tee -a "$GITHUB_OUTPUT"
+      - name: Secret scan
+        if: steps.version.outputs.tag != ''
+        run: |
+          archive=gitleaks_8.30.1_linux_x64.tar.gz
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum -c -
+          tar -xzf "$archive" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          PATH="$RUNNER_TEMP:$PATH" make secret-scan
+      - name: Tag and release
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              tag -a "$TAG" -m "Recapito ${TAG#v}"
+            git push origin "refs/tags/$TAG"
+          fi
+          gh workflow run release.yml --ref "$TAG"

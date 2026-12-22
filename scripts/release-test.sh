@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Checks the two scripts the Release workflow runs: release-version.sh (tag to
-# version and Android versionCode) and release-notes.sh (changes since the
-# previous release, grouped by Conventional Commit type).
+# Checks the release scripts: release-version.sh (tag to version and Android
+# versionCode), release-notes.sh (changes since the previous release, grouped by
+# Conventional Commit type) and release-tag.sh (which tag to cut for VERSION).
 #
 # usage: scripts/release-test.sh
 # Needs bash, git, sha256sum and keytool; keytool comes from $JAVA_HOME/bin when
@@ -193,6 +193,18 @@ if "$CERTCHECK" "$cert_a" "$cert_a" 2>/dev/null; then ok "release-check-cert acc
 if "$CERTCHECK" "$cert_a" "$cert_b" 2>/dev/null; then fail "release-check-cert accepted another certificate"; else ok "release-check-cert refuses another certificate"; fi
 if "$CERTCHECK" "" "$cert_b" 2>/dev/null; then ok "release-check-cert skips the comparison on a dry run"; else fail "release-check-cert refused a dry run"; fi
 if "$CERTCHECK" "not-a-digest" "$cert_b" 2>/dev/null; then fail "release-check-cert accepted a malformed expected digest"; else ok "release-check-cert refuses a malformed expected digest"; fi
+
+# --- release-tag.sh ----------------------------------------------------------
+
+TAG_SCRIPT="$ROOT/scripts/release-tag.sh"
+# Runs in the notes repository, whose latest final release is v0.2.1 on a
+# commit behind the current one.
+tag_for() { (cd "$repo" && echo "$1" > VERSION && "$TAG_SCRIPT"); }
+expect_same "a new version is released" "tag=v0.3.0" "$(tag_for 0.3.0)"
+expect_same "a released version is left alone" "" "$(tag_for 0.2.0)"
+git -C "$repo" tag v0.3.0
+expect_same "a re-run on the tagged commit releases it again" "tag=v0.3.0" "$(tag_for 0.3.0)"
+if out=$(tag_for 0.1.5 2>&1); then fail "release-tag accepted an older version: $out"; else ok "release-tag refuses an older version"; fi
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures release script check(s) failed" >&2
