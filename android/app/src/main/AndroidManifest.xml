@@ -43,6 +43,8 @@
                 android:value="Keeps a user-configured notification server stream open to deliver notifications in real time; no push service can be used because the server is self-hosted." />
         </service>
 
+        <receiver android:name=".notify.CopyReceiver" android:exported="false" />
+
         <receiver android:name=".sync.BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

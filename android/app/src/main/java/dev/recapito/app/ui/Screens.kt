@@ -268,7 +268,7 @@ private fun MessageDetail(app: RecapitoApp, ctx: Context, m: Message, onBack: ()
     }
     SecondaryButton("Copy text", {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("Recapito message", listOf(m.title, m.text).filter { it.isNotBlank() }.joinToString("\n")))
+        cm.setPrimaryClip(ClipData.newPlainText("Recapito message", Notifications.copyText(m)))
     }, Modifier.fillMaxWidth().testTag("copy_text"))
     SecondaryButton("Delete from this phone", { app.store.delete(m.id); onBack() }, Modifier.fillMaxWidth().testTag("delete_message"), destructive = true)
 }
@@ -280,6 +280,8 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val version by app.store.version.collectAsState()
     val hide by app.settings.hideNotificationText.collectAsState()
     val unpairFailure by app.unpairFailure.collectAsState()
+    val muted by app.settings.mutedSources.collectAsState()
+    val sources by rememberRead(version) { app.store.sources() }
     val identity = remember(status.state) { app.vault.identity() }
     val stored by rememberRead(version) { app.store.count() }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
@@ -309,6 +311,18 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                 SecondaryButton("Allow notifications", openNotificationSettings)
             }
 
+            val known = (sources as? Read.Ok)?.value.orEmpty()
+            if (known.isNotEmpty()) {
+                SectionTitle("Sources")
+                for (source in known) {
+                    val off = source.integrationId in muted
+                    SwitchRow(source.name.ifBlank { "Unnamed source" },
+                        if (off) "Muted. Its messages still arrive in the list." else "Notifies",
+                        !off, { app.settings.setMuted(source.integrationId, !it) },
+                        Modifier.testTag("source_switch_${source.integrationId}"))
+                }
+            }
+
             SectionTitle("Battery")
             Column(Modifier.testTag("battery_findings")) {
                 for (f in findings) {
@@ -331,7 +345,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
             }
 
             SectionTitle("Privacy")
-            LabelValueRow("Links", "Open only when you tap Open link, after you see the whole address.")
+            LabelValueRow("Links", "Open only when you tap Open link, with the whole address in view.")
             LabelValueRow("Remote images", "Never loaded. A sender's image address is shown as text.")
             LabelValueRow("Actions in messages", "Off. Buttons a sender attaches are ignored.", modifier = Modifier.testTag("privacy_actions"))
             SwitchRow("Hide message text in notifications", "Notifications name the source only. The message stays in the app.",

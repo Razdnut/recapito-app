@@ -23,7 +23,19 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
         hideText.value = value
     }
 
+    private val muted = MutableStateFlow(prefs.getStringSet(MUTED, emptySet()).orEmpty().toSet())
+
+    /** Integrations whose messages are stored and listed but raise no notification. */
+    val mutedSources: StateFlow<Set<String>> = muted
+
+    fun setMuted(integrationId: String, value: Boolean) {
+        val next = if (value) muted.value + integrationId else muted.value - integrationId
+        prefs.edit().putStringSet(MUTED, next).apply()
+        muted.value = next
+    }
+
     private companion object {
+        const val MUTED = "muted_sources"
         const val HIDE_TEXT = "hide_notification_text"
     }
 }

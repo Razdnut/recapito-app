@@ -70,6 +70,8 @@ import java.util.Date
 class MainActivity : ComponentActivity() {
     private val app get() = application as RecapitoApp
     private var linkServer by mutableStateOf("")
+    // The message a tapped notification asks for, until the screens have opened it.
+    private var openMessage by mutableStateOf<String?>(null)
     private var linkError by mutableStateOf<String?>(null)
     // Follows the stored credential, so the screen changes when it is saved, deleted by a
     // revocation or found unusable, not only when the activity is created or resumed.
@@ -118,6 +120,12 @@ class MainActivity : ComponentActivity() {
     // connect the phone to a server of its choosing without the user looking at the address.
     private fun handleLink(intent: Intent?) {
         val data = intent?.data ?: return
+        if (data.scheme == Notifications.MESSAGE_SCHEME) {
+            openMessage = data.schemeSpecificPart
+            // Spent: a recreated activity must not open it again.
+            intent.data = null
+            return
+        }
         if (data.scheme != "recapito") return
         val p = PairingLink.parse(data.toString())
         if (p == null) {
@@ -206,6 +214,15 @@ class MainActivity : ComponentActivity() {
         // Back stack as plain strings so it survives rotation: "messages", "search", "phone", "message:<id>".
         val stack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
             mutableStateListOf("messages")
+        }
+        androidx.compose.runtime.LaunchedEffect(openMessage) {
+            val id = openMessage ?: return@LaunchedEffect
+            // Back from a message opened by a notification goes to the list.
+            if (stack.last() != "message:$id") {
+                while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                stack.add("message:$id")
+            }
+            openMessage = null
         }
         val route = stack.last()
         val back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }

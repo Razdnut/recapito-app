@@ -37,7 +37,9 @@ class RecapitoApp : Application() {
     val vault by lazy { CredentialVault(this) }
     val store: MessageStore by lazy { SqlMessageStore(this) }
     val settings by lazy { AppSettings(this) }
-    val notifications by lazy { Notifications(this) { settings.hideNotificationText.value } }
+    val notifications by lazy {
+        Notifications(this, hideText = { settings.hideNotificationText.value }, muted = { it in settings.mutedSources.value })
+    }
     val status = MutableStateFlow(ConnectionStatus())
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
