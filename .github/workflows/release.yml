@@ -11,6 +11,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # The Tag workflow starts a release this way, on the tag it pushed. Started
+  # on a branch it is a dry run.
+  workflow_dispatch:
   pull_request:
     paths:
       - android/**
@@ -46,7 +49,7 @@ jobs:
         name: Version from the tag
         env:
           # A dry run builds as if this tag had been pushed.
-          TAG: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-rc.1' }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-rc.1' }}
         run: |
           scripts/release-version.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -62,10 +65,10 @@ jobs:
         run: scripts/release-test.sh
       - name: Signing key
         env:
-          DRY_RUN: ${{ github.event_name != 'push' }}
-          # Only a tag push reads the real key, even where a pull request
+          DRY_RUN: ${{ github.ref_type != 'tag' }}
+          # Only a run on a tag reads the real key, even where a pull request
           # could read the secrets.
-          KEYSTORE_BASE64: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          KEYSTORE_BASE64: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
           HAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
           HAS_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
           HAS_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
@@ -94,15 +97,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           CODE: ${{ steps.version.outputs.code }}
           RECAPITO_ANDROID_KEYSTORE: ${{ runner.temp }}/upload.jks
-          # The step before stops a tag push that lacks any of the secrets, so
+          # The step before stops a tag run that lacks any of the secrets, so
           # the throwaway key's values after || only ever reach a dry run.
-          RECAPITO_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
-          RECAPITO_ANDROID_KEY_ALIAS: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_ALIAS || 'dry-run' }}
-          RECAPITO_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_PASSWORD || 'dry-run-only' }}
+          RECAPITO_ANDROID_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
+          RECAPITO_ANDROID_KEY_ALIAS: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEY_ALIAS || 'dry-run' }}
+          RECAPITO_ANDROID_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEY_PASSWORD || 'dry-run-only' }}
           # The upload key of v0.1.0-rc.1. A tag signed with another key could
           # not update installed apps, so the script refuses it. Dry runs use a
           # throwaway key and skip the comparison.
-          RECAPITO_EXPECTED_CERT_SHA256: ${{ github.event_name == 'push' && '9d6d705f94351974d4eb04bc8644cdb8581c99d9787edf26af297645c8abd29d' || '' }}
+          RECAPITO_EXPECTED_CERT_SHA256: ${{ github.ref_type == 'tag' && '9d6d705f94351974d4eb04bc8644cdb8581c99d9787edf26af297645c8abd29d' || '' }}
         run: scripts/release-apk.sh "$VERSION" "$CODE" dist | tee -a "$GITHUB_OUTPUT"
       - name: Remove the signing key
         if: always()
@@ -113,7 +116,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           APK: ${{ steps.apk.outputs.apk }}
           CERT: ${{ steps.apk.outputs.cert_sha256 }}
-          DRY_RUN: ${{ github.event_name != 'push' }}
+          DRY_RUN: ${{ github.ref_type != 'tag' }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
           docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/docs"
@@ -151,7 +154,7 @@ jobs:
 
   image:
     name: Container image
-    if: github.event_name == 'push'
+    if: github.ref_type == 'tag'
     # No image tag is pushed when the APK job fails its checks.
     needs: [apk]
     permissions:
@@ -161,7 +164,7 @@ jobs:
 
   publish:
     name: GitHub release
-    if: github.event_name == 'push'
+    if: github.ref_type == 'tag'
     needs: [apk, image]
     runs-on: ubuntu-latest
     permissions:

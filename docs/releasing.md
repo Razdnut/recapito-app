@@ -1,6 +1,6 @@
 # Releasing
 
-A release is cut by pushing a version tag. The [Release workflow](../.github/workflows/release.yml) then builds and signs the Android APK, builds and pushes the container image, and publishes a GitHub release only once both have succeeded.
+A release is cut by changing the [`VERSION`](../VERSION) file on `main`, or by pushing a version tag. The [Release workflow](../.github/workflows/release.yml) then builds and signs the Android APK, builds and pushes the container image, and publishes a GitHub release only once both have succeeded.
 
 | A tag such as `v0.2.0` produces | Where |
 | --- | --- |
@@ -56,6 +56,11 @@ Every APK of a release is signed with the same upload key. Android refuses to in
 Only a tag push reads these secrets. When one is missing, the release stops at the **Signing key** step with an error naming it, and nothing is published.
 
 ## Cut a release
+
+Change the version in the `VERSION` file, such as `0.6.0`, in the pull request that should be released, and merge it. When `CI` has passed on `main`, the [Tag workflow](../.github/workflows/tag.yml) runs the [secret scan](security.md#keep-secrets-out-of-the-repository), tags that commit and starts the Release workflow. A merge that leaves `VERSION` alone releases nothing, and a version older than the latest release is refused. Then check the release as in step 4 below.
+
+### By hand
+
 
 1. Check that the latest `CI` and `Container image` runs on `main` succeeded, and run the [secret scan](security.md#keep-secrets-out-of-the-repository) by hand.
 2. Tag the commit on `main` and push the tag:
