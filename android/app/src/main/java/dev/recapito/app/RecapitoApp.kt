@@ -12,6 +12,7 @@ import dev.recapito.app.data.Credentials
 import dev.recapito.app.data.VaultUnavailableException
 import dev.recapito.app.net.Backoff
 import dev.recapito.app.net.HttpApi
+import dev.recapito.app.model.groupRepeats
 import dev.recapito.app.notify.Notifications
 import dev.recapito.app.notify.silentSources
 import dev.recapito.app.sync.ConnectionLoop
@@ -43,6 +44,7 @@ class RecapitoApp : Application() {
     val settings by lazy { AppSettings(this) }
     val notifications by lazy {
         Notifications(this, hideText = { settings.hideNotificationText.value }, muted = { it in settings.mutedSources.value },
+            repeats = { m -> groupRepeats(store.query("", m.integrationId, REPEAT_WINDOW)).firstOrNull { it.latest.id == m.id } },
             quiet = { java.time.LocalTime.now().let { settings.quietHours.value.covers(it.hour * 60 + it.minute) } })
     }
     val status = MutableStateFlow(ConnectionStatus())
@@ -222,6 +224,7 @@ class RecapitoApp : Application() {
 
     private companion object {
         const val SILENCE_CHECK_MILLIS = 15 * 60_000L
+        const val REPEAT_WINDOW = 200
     }
 
     // A Keystore error that may pass (for example during boot or right after an update) must not
