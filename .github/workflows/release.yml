@@ -98,6 +98,10 @@ jobs:
           RECAPITO_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEYSTORE_PASSWORD || 'dry-run-only' }}
           RECAPITO_ANDROID_KEY_ALIAS: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_ALIAS || 'dry-run' }}
           RECAPITO_ANDROID_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.ANDROID_KEY_PASSWORD || 'dry-run-only' }}
+          # The upload key of v0.1.0-rc.1. A tag signed with another key could
+          # not update installed apps, so the script refuses it. Dry runs use a
+          # throwaway key and skip the comparison.
+          RECAPITO_EXPECTED_CERT_SHA256: ${{ github.event_name == 'push' && '9d6d705f94351974d4eb04bc8644cdb8581c99d9787edf26af297645c8abd29d' || '' }}
         run: scripts/release-apk.sh "$VERSION" "$CODE" dist | tee -a "$GITHUB_OUTPUT"
       - name: Remove the signing key
         if: always()
@@ -147,6 +151,8 @@ jobs:
   image:
     name: Container image
     if: github.event_name == 'push'
+    # No image tag is pushed when the APK job fails its checks.
+    needs: [apk]
     permissions:
       contents: read
       packages: write

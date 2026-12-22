@@ -29,7 +29,7 @@ var ntfyGotifyExpectations = map[string]struct {
 	"apprise-gotify-01": {"Backup finished", "Nightly backup completed", 5, "default", ""},
 }
 
-// Intent (SCR-75): "prove the ntfy and Gotify receivers against the senders already in use" -
+// Intent: "prove the ntfy and Gotify receivers against the senders already in use" -
 // each request Uptime Kuma 2.5.13 and apprise 2.1.0 really sent is replayed; it is either stored
 // with its title, text and priority, or answered with the status the fixture documents.
 func TestRecordedNtfyAndGotifySenders(t *testing.T) {
@@ -105,7 +105,7 @@ func TestRecordedNtfyAndGotifySenders(t *testing.T) {
 	}
 }
 
-// Intent (SCR-75 captain answer "store"): icon, markdown and an actions list of only view
+// Intent: the maintainer chose to store icon, markdown and an actions list of only view
 // entries are accepted and noted; any other action stays refused with 400.
 func TestNtfyStoresViewActionsIconMarkdownAndRefusesOtherActions(t *testing.T) {
 	e := newEnv(t, nil)

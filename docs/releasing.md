@@ -7,7 +7,7 @@ A release is cut by pushing a version tag. The [Release workflow](../.github/wor
 | `recapito-0.2.0.apk`, signed with the project's upload key | Attached to the GitHub release |
 | `SHA256SUMS` for the APK | Attached to the GitHub release |
 | Release notes: install pointers, the APK's signing certificate digest, and the commits since the previous release grouped by type | The GitHub release's description |
-| Image tags `0.2.0`, `0.2` and `sha-<commit>` for `linux/amd64` and `linux/arm64` | `ghcr.io/razdnut/recapito` |
+| Image tags `0.2.0`, `0.2` and `sha-<commit>` for `linux/amd64` and `linux/arm64` | `ghcr.io/razdnut/recapito-app` |
 
 `latest` keeps following `main`, as described in [install](install.md#image-access-and-local-build).
 
@@ -33,7 +33,7 @@ For that order to hold, `MINOR` and `PATCH` must stay below 100 and `N` below 99
 
 ## Set up the signing key once
 
-Every APK of a release is signed with the same upload key. Android refuses to install an update signed with a different key, so people who installed an earlier APK would have to uninstall it, losing the app's data, before installing one signed with a new key. Create the key once and keep it.
+Every APK of a release is signed with the same upload key. Android refuses to install an update signed with a different key, so people who installed an earlier APK would have to uninstall it, losing the app's data, before installing one signed with a new key. Create the key once and keep it. On a tag push, [`scripts/release-apk.sh`](../scripts/release-apk.sh) compares the APK's certificate digest with the one the Release workflow expects and stops before any release or image tag is published when they differ. The container image job waits for the APK job for the same reason.
 
 1. Create the keystore with a JDK's `keytool`, outside the repository. It asks for a password; for a PKCS12 keystore, the key uses the same password.
 

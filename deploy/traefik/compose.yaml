@@ -4,7 +4,7 @@
 # the access log flags below to your own Traefik.
 services:
   recapito:
-    image: ghcr.io/razdnut/recapito:${RECAPITO_VERSION:-latest}
+    image: ghcr.io/razdnut/recapito-app:${RECAPITO_VERSION:-latest}
     restart: unless-stopped
     environment:
       RECAPITO_PUBLIC_URL: https://${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}

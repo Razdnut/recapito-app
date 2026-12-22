@@ -4,7 +4,7 @@
 # .env.example to .env and set RECAPITO_DOMAIN.
 services:
   recapito:
-    image: ${RECAPITO_IMAGE:-ghcr.io/razdnut/recapito}:${RECAPITO_VERSION:-latest}
+    image: ${RECAPITO_IMAGE:-ghcr.io/razdnut/recapito-app}:${RECAPITO_VERSION:-latest}
     restart: unless-stopped
     environment:
       RECAPITO_PUBLIC_URL: ${RECAPITO_PUBLIC_URL:-https://${RECAPITO_DOMAIN:?set RECAPITO_DOMAIN in .env}}

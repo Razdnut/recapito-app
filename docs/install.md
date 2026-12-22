@@ -4,9 +4,9 @@ The Go server serves the embedded admin web app and keeps its state in one SQLit
 
 ## Image access and local build
 
-The [container workflow](../.github/workflows/image.yml) publishes the Alpine image to `ghcr.io/razdnut/recapito` for `linux/amd64` and `linux/arm64`. `latest` follows successful builds of `main`, and each build also gets a `sha-<commit>` tag. Version tags such as `0.2.0` and `0.2` come from the [Release workflow](releasing.md) when a version is tagged. Pin an existing version or digest for repeatable deployments. The image runs as UID and GID `10001`; the Compose config makes its filesystem read-only except for mounted data.
+The [container workflow](../.github/workflows/image.yml) publishes the Alpine image to `ghcr.io/razdnut/recapito-app` for `linux/amd64` and `linux/arm64`. `latest` follows successful builds of `main`, and each build also gets a `sha-<commit>` tag. Version tags such as `0.2.0` and `0.2` come from the [Release workflow](releasing.md) when a version is tagged. Pin an existing version or digest for repeatable deployments. The image runs as UID and GID `10001`; the Compose config makes its filesystem read-only except for mounted data.
 
-If pulling the package requires authentication, use a GitHub account with package read access and follow [GitHub's GHCR sign-in instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry). Do not put a GitHub token in `compose.yaml` or `.env`.
+The package is public, so pulling needs no sign-in. If your registry setup still asks for one, follow [GitHub's GHCR sign-in instructions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry). Do not put a GitHub token in `compose.yaml` or `.env`.
 
 To try the image built from your checkout, install Docker with Buildx and run `make image` from the repository root. This produces `recapito:dev` for the local architecture. Use `IMAGE=recapito:dev` in the quick start.
 
@@ -38,7 +38,7 @@ The generator writes `compose.yaml` with your values filled in and a copy of the
 | `--data` | `<out>/data` | Host folder for the SQLite database. It must be empty unless UID `10001` can already write to it. |
 | `--out` | `./recapito` | Folder that receives `compose.yaml` and `Caddyfile`. |
 | `--version` | `latest` | Image tag. Pin an existing version for repeatable updates and rollbacks. |
-| `--image` | `ghcr.io/razdnut/recapito` | Image name without the tag, such as `recapito` with `--version dev` for a [local build](#image-access-and-local-build). |
+| `--image` | `ghcr.io/razdnut/recapito-app` | Image name without the tag, such as `recapito` with `--version dev` for a [local build](#image-access-and-local-build). |
 | `--force` | off | Replace an existing `compose.yaml` and `Caddyfile`. The data folder is never emptied. |
 
 With a port other than 443, people and senders use `https://<domain>:<port>/`. Caddy then obtains the certificate through port 80 only, so port 80 must still reach the host. As a regular user, the generator sets the folder's owner from a short-lived container, which needs the image to be available. If it cannot, it prints a `sudo install` command that creates the folder with the right owner.
