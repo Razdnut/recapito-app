@@ -8,7 +8,7 @@ This document describes the private API used by the admin web app and the [Recap
 - **Recommended host split** (example hostnames):
   - `ntfy.example.com` -> ntfy receiver routes
   - `gotify.example.com` -> Gotify receiver routes
-  - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`)
+  - `push.example.com` -> admin webapp, private API (`/api/v1/...`), and webhook receivers (`/hooks/discord/{secret}`, `/hooks/slack/{secret}`, `/hooks/webhook/{secret}`)
 - **Single-host mode**: Supported when paths are reserved (`api`, `hooks`, `healthz`, `assets` and `message` cannot be used as ntfy topics; the server refuses them when the integration is created).
 - **Transport**: HTTPS with a valid certificate behind a reverse proxy configured for long-lived SSE connections. Secret path segments (`/hooks/...`) must be masked in both server and reverse proxy logs.
 - **No bodies in logs**: Request and message bodies are never written to logs.
@@ -113,7 +113,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
     - `before_cursor` (optional `int64`): return messages with `cursor < before_cursor`, ordered descending by `cursor` (for history scrolling). Mutually exclusive with `after_cursor`.
     - `limit` (optional `int`, default `50`, max `200`).
     - `integration_id` (optional `string`): filter by source integration.
-    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, or `slack`.
+    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, `slack`, or `webhook`.
     - `min_priority` (optional `string`): filter by mapped priority (`min`, `low`, `default`, `high`, `urgent`).
     - `q` (optional `string`): plain-text substring search over `title` and `text`.
   - Response `200 OK`:
@@ -183,11 +183,13 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 ### 6.2 Integrations
 
 - `GET /api/v1/admin/integrations` — lists integration records, including protocol, topic when applicable, enabled state, and last received timestamp. It never returns plaintext secrets.
-- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord` or `slack` it also returns `webhook_url`, and the example uses that address.
+- `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord`, `slack` or `webhook` it also returns `webhook_url`, and the example uses that address.
 - `GET /api/v1/admin/integrations/{id}` — reads one integration record without its credential.
 - `PATCH /api/v1/admin/integrations/{id}` — updates the name or enabled state.
 - `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These two responses are the only ones that disclose the credential.
 - `DELETE /api/v1/admin/integrations/{id}` — revokes and removes the integration.
+- `PUT /api/v1/admin/integrations/{id}/mapping` — replaces the field mapping of a `webhook` integration (`title`, `text`, `priority`, `link`; each a path of at most 200 bytes, empty to detect). The integration record returns it as `mapping`.
+- `GET /api/v1/admin/integrations/{id}/sample` — the last payload a `webhook` integration received: `received_at`, `body`, and `fields` (`path`, `preview`). `404` when there is none or it has expired.
 - `POST /api/v1/admin/integrations/{id}/test` — stores a test notification directly and returns its `id` and `cursor`. This does not exercise the receiver adapter. Refer to [the sender examples](protocols.md) to test that path.
 
 ### 6.3 Devices
@@ -199,7 +201,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 ### 6.4 Messages and retention
 
 - `DELETE /api/v1/admin/messages/{id}` — manually deletes a single message.
-- `DELETE /api/v1/admin/messages` — manually clears message history.
+- `DELETE /api/v1/admin/messages` — manually clears message history and stored webhook payloads.
 - `GET /api/v1/admin/settings` — returns `retention_hours` (default `168`, 7 days) and `max_storage_bytes`.
 - `PATCH /api/v1/admin/settings` — updates retention duration and storage limit.
 

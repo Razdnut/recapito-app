@@ -193,6 +193,7 @@ fun formatProtocol(p: String) = when (p) {
     "gotify" -> "Gotify"
     "discord" -> "Discord format"
     "slack" -> "Slack format"
+    "webhook" -> "Webhook"
     "" -> "Unknown"
     else -> p
 }

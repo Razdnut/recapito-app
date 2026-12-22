@@ -129,6 +129,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/ingest", s.handleIngest)
 	mux.HandleFunc("POST /hooks/discord/{secret}", s.handleDiscord)
 	mux.HandleFunc("POST /hooks/slack/{secret}", s.handleSlack)
+	mux.HandleFunc("POST /hooks/webhook/{secret}", s.handleWebhook)
 
 	// Receivers. Literal paths above and below win over the {topic} wildcard,
 	// which is why store.ValidNtfyTopic keeps those names out of topics.
@@ -154,6 +155,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/v1/admin/integrations/{id}", s.handleUpdateIntegration)
 	mux.HandleFunc("POST /api/v1/admin/integrations/{id}/rotate", s.handleRotateIntegration)
 	mux.HandleFunc("DELETE /api/v1/admin/integrations/{id}", s.handleDeleteIntegration)
+	mux.HandleFunc("PUT /api/v1/admin/integrations/{id}/mapping", s.handleSetMapping)
+	mux.HandleFunc("GET /api/v1/admin/integrations/{id}/sample", s.handleWebhookSample)
 	mux.HandleFunc("POST /api/v1/admin/integrations/{id}/test", s.handleTestIntegration)
 	mux.HandleFunc("GET /api/v1/admin/devices", s.handleListDevices)
 	mux.HandleFunc("POST /api/v1/admin/devices/pairing-token", s.handlePairingToken)

@@ -65,6 +65,20 @@ unset HOOK
 
 Some blocks and legacy attachments are displayed as text; actions are not interactive. If the sender insists on `hooks.slack.com`, use a webhook-capable sender with a configurable destination instead. See the [Slack-format reference](webhook-receivers.md#slack-format) and the [versioned compatibility matrix](compatibility-matrix.md).
 
+## Webhook
+
+Choose **Webhook** for anything else that can POST to an address, and copy the complete webhook address (`/hooks/webhook/<credential>`). JSON, forms and plain text are accepted:
+
+```bash
+read -rsp 'Webhook URL: ' HOOK; echo
+printf 'url = "%s"\n' "$HOOK" | curl --fail-with-body --config - \
+  -H 'Content-Type: application/json' \
+  --data '{"title":"Backup finished","message":"Nightly backup completed"}'
+unset HOOK
+```
+
+If your service uses other field names, send one notification and then choose the fields on the integration's page. See the [webhook reference](webhook-receivers.md#generic-webhook), which also covers Alertmanager.
+
 ## Shared Recapito endpoint
 
 The shared JSON endpoint is for scripts that do not need an upstream format. Use a valid source credential from any enabled Recapito integration. It returns `201` with a message ID and cursor after the database commits the notification:

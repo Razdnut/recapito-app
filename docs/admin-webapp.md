@@ -7,10 +7,12 @@ The web app is served at `/` by the Recapito container or a binary built with `m
 ## Set up an integration
 
 1. Go to **Integrations → New integration**. Choose a name and a protocol. For ntfy, supply a topic as well.
-2. Select **Create integration**. Copy the credential before leaving the detail page. For Discord or Slack format, copy the complete webhook address: it includes the credential.
+2. Select **Create integration**. Copy the credential before leaving the detail page. For Discord, Slack or Webhook, copy the complete webhook address: it includes the credential.
 3. Set the destination and authentication in your sender according to the [receiver guides](protocols.md).
 
 The integration screen includes the supported fields, example requests, enable/disable, rotation, deletion, and recent history. Rotation invalidates the old credential immediately; update the sender before resuming delivery. If you did not save the credential, rotate it rather than trying to recover it from the list.
+
+A **Webhook** integration also has a **Fields** section: it shows the last payload received and lets you choose which values fill the title, text, priority and link. See [generic webhook](webhook-receivers.md#generic-webhook).
 
 ## Verify a delivery
 

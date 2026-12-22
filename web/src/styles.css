@@ -104,3 +104,5 @@ tbody th[scope="row"] { width: 38%; font: 12px/1.35 var(--mono); color: var(--in
 .settings .row label:last-child { width: 7rem; }
 section[aria-label="History"] { margin-top: 21px; }
 main > h2 { margin-top: 21px; }
+.mapping { display: grid; gap: 8px; }
+.mapping .row, .mapping button { justify-self: start; }

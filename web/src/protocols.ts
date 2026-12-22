@@ -73,6 +73,19 @@ export const PROTOCOLS: ProtocolInfo[] = [
     unsupported: "Interactive actions, modals and file uploads are not supported. Errors use Slack's plain-text words.",
     needsTopic: false,
   },
+  {
+    id: "webhook",
+    label: "Webhook",
+    summary: "For any service that can POST to an address: JSON, a form or plain text.",
+    endpoint: "POST {server}/hooks/webhook/{credential}",
+    auth: "The credential is the last part of the address.",
+    fields: [
+      { name: "title / subject", note: "Notification title, unless you choose another field." },
+      { name: "message / text / body", note: "Message text. Without one, the whole payload is shown." },
+    ],
+    unsupported: "Files are not stored. There is no template language: you choose fields from the last payload.",
+    needsTopic: false,
+  },
 ];
 
 export function protocolInfo(id: string): ProtocolInfo | undefined {
@@ -91,6 +104,8 @@ export function endpointFor(p: Protocol, server: string, credential: string | un
       return `${server}/hooks/discord/${cred}`;
     case "slack":
       return `${server}/hooks/slack/${cred}`;
+    case "webhook":
+      return `${server}/hooks/webhook/${cred}`;
   }
 }
 
@@ -107,6 +122,8 @@ export function exampleFor(p: Protocol, server: string, credential: string | und
       return `curl -H 'Content-Type: application/json' -d '{"content":"Nightly backup completed"}' ${url}`;
     case "slack":
       return `curl -H 'Content-Type: application/json' -d '{"text":"Nightly backup completed"}' ${url}`;
+    case "webhook":
+      return `curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message":"Nightly backup completed"}' ${url}`;
   }
 }
 

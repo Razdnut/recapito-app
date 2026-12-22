@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -178,7 +177,7 @@ func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInpu
 		}
 		return gotifyFromValues(in, vals)
 	case "multipart/form-data":
-		form, err := s.readUploadForm(w, r, params["boundary"], func(p *multipart.Part) bool { return p.FileName() != "" })
+		form, err := s.readUploadForm(w, r, params["boundary"], isFilePart)
 		if err != nil {
 			st, m := bodyStatus(err)
 			return in, st, m

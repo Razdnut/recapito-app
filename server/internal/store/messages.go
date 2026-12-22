@@ -245,6 +245,9 @@ func (s *Store) pruneTx(ctx context.Context, tx *sql.Tx) (int64, error) {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM webhook_samples WHERE received_at < ?", s.ms(cutoff)); err != nil {
+		return 0, err
+	}
 	trimmed, err := trimToSize(ctx, tx, set.MaxStorageBytes, -1)
 	if err != nil {
 		return 0, err
@@ -388,8 +391,17 @@ func (s *Store) DeleteMessage(ctx context.Context, id string) (int64, error) {
 	return cur, err
 }
 
-// ClearMessages removes all stored messages.
+// ClearMessages removes all stored messages, and the webhook payloads they came from.
 func (s *Store) ClearMessages(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM messages")
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{"DELETE FROM messages", "DELETE FROM webhook_samples"} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
