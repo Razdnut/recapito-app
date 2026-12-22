@@ -23,6 +23,7 @@ class Notifications(
     private val context: Context,
     private val hideText: () -> Boolean = { false },
     private val muted: (String) -> Boolean = { false },
+    private val quiet: () -> Boolean = { false },
 ) : MessageNotifier {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -60,6 +61,8 @@ class Notifications(
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
             .setContentIntent(openMessage(m.id))
+            // Still posted, so nothing is missed: it just arrives without sound or vibration.
+            .setSilent(quiet() && m.priority != MappedPriority.URGENT)
         for (action in actions(m, hidden)) when (action) {
             Action.OpenLink -> n.addAction(0, "Open link", openLink(m))
             Action.Copy -> n.addAction(0, "Copy", copy(m.id))

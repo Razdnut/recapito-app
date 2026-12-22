@@ -281,6 +281,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val hide by app.settings.hideNotificationText.collectAsState()
     val unpairFailure by app.unpairFailure.collectAsState()
     val muted by app.settings.mutedSources.collectAsState()
+    val quiet by app.settings.quietHours.collectAsState()
     val sources by rememberRead(version) { app.store.sources() }
     val identity = remember(status.state) { app.vault.identity() }
     val stored by rememberRead(version) { app.store.count() }
@@ -309,6 +310,16 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
             if (canPost) LabelValueRow("Alerts", "On")
             else NoticeBlock("Notifications are off, so new messages will not alert you.", NoticeTone.Warn) {
                 SecondaryButton("Allow notifications", openNotificationSettings)
+            }
+            SwitchRow("Quiet hours", "Only urgent messages make a sound. The others arrive silently.",
+                quiet.enabled, { app.settings.setQuietHours(quiet.copy(enabled = it)) }, Modifier.testTag("quiet_switch"))
+            if (quiet.enabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SecondaryButton("From ${clock(quiet.from)}",
+                        { pickTime(ctx, quiet.from) { app.settings.setQuietHours(quiet.copy(from = it)) } }, Modifier.fillMaxWidth())
+                    SecondaryButton("To ${clock(quiet.to)}",
+                        { pickTime(ctx, quiet.to) { app.settings.setQuietHours(quiet.copy(to = it)) } }, Modifier.fillMaxWidth())
+                }
             }
 
             val known = (sources as? Read.Ok)?.value.orEmpty()
@@ -373,6 +384,13 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
             )
         }
     }
+}
+
+private fun clock(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
+
+private fun pickTime(ctx: Context, minute: Int, onPick: (Int) -> Unit) {
+    android.app.TimePickerDialog(ctx, { _, h, m -> onPick(h * 60 + m) }, minute / 60, minute % 60,
+        android.text.format.DateFormat.is24HourFormat(ctx)).show()
 }
 
 private fun openSettings(ctx: Context, fix: Fix) {

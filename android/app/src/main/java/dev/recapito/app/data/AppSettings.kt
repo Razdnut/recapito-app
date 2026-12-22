@@ -2,6 +2,7 @@ package dev.recapito.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import dev.recapito.app.notify.QuietHours
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -34,7 +35,21 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
         muted.value = next
     }
 
+    private val quiet = MutableStateFlow(
+        QuietHours(prefs.getBoolean(QUIET, false), prefs.getInt(QUIET_FROM, QuietHours().from), prefs.getInt(QUIET_TO, QuietHours().to)),
+    )
+
+    val quietHours: StateFlow<QuietHours> = quiet
+
+    fun setQuietHours(value: QuietHours) {
+        prefs.edit().putBoolean(QUIET, value.enabled).putInt(QUIET_FROM, value.from).putInt(QUIET_TO, value.to).apply()
+        quiet.value = value
+    }
+
     private companion object {
+        const val QUIET = "quiet_hours"
+        const val QUIET_FROM = "quiet_from"
+        const val QUIET_TO = "quiet_to"
         const val MUTED = "muted_sources"
         const val HIDE_TEXT = "hide_notification_text"
     }

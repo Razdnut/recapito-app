@@ -38,7 +38,8 @@ class RecapitoApp : Application() {
     val store: MessageStore by lazy { SqlMessageStore(this) }
     val settings by lazy { AppSettings(this) }
     val notifications by lazy {
-        Notifications(this, hideText = { settings.hideNotificationText.value }, muted = { it in settings.mutedSources.value })
+        Notifications(this, hideText = { settings.hideNotificationText.value }, muted = { it in settings.mutedSources.value },
+            quiet = { java.time.LocalTime.now().let { settings.quietHours.value.covers(it.hour * 60 + it.minute) } })
     }
     val status = MutableStateFlow(ConnectionStatus())
 
