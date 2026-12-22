@@ -35,6 +35,11 @@ class Notifications(
                 setShowBadge(false)
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(SILENCE_CHANNEL, "Quiet sources", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Says when a source that writes every day stops writing."
+            },
+        )
         for (p in MappedPriority.entries) {
             nm.createNotificationChannel(
                 NotificationChannel(channelId(p), "Messages: ${p.wireName}", importance(p)).apply {
@@ -68,7 +73,26 @@ class Notifications(
             Action.Copy -> n.addAction(0, "Copy", copy(m.id))
         }
         manager.notify(m.id.hashCode(), n.build())
+        // The source is writing again, so its silence alert is out of date.
+        manager.cancel(silenceId(m.integrationId))
     }
+
+    fun postSilent(source: SilentSource) {
+        if (!canPost() || muted(source.integrationId)) return
+        val name = source.name.ifBlank { "A source" }
+        val n = NotificationCompat.Builder(context, SILENCE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_recapito)
+            .setColor(PINE)
+            .setContentTitle("$name has gone quiet")
+            .setContentText("It usually writes every day. Nothing for 24 hours.")
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .setSilent(quiet())
+            .build()
+        manager.notify(silenceId(source.integrationId), n)
+    }
+
+    private fun silenceId(integrationId: String) = "silent:$integrationId".hashCode()
 
     fun foregroundNotification(status: ConnectionStatus): Notification =
         NotificationCompat.Builder(context, CONNECTION_CHANNEL)
@@ -144,6 +168,7 @@ class Notifications(
 
         /** Pine from docs/brand/README.md, the accent of the status icon. */
         const val PINE = 0xFF185743.toInt()
+        private const val SILENCE_CHANNEL = "silence"
 
         /** Scheme of the addresses that name a stored message inside the app's own intents. */
         const val MESSAGE_SCHEME = "recapito-message"

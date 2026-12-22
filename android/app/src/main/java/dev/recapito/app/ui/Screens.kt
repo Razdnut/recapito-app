@@ -282,6 +282,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val unpairFailure by app.unpairFailure.collectAsState()
     val muted by app.settings.mutedSources.collectAsState()
     val quiet by app.settings.quietHours.collectAsState()
+    val silenceAlerts by app.settings.silenceAlerts.collectAsState()
     val sources by rememberRead(version) { app.store.sources() }
     val identity = remember(status.state) { app.vault.identity() }
     val stored by rememberRead(version) { app.store.count() }
@@ -321,6 +322,9 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                         { pickTime(ctx, quiet.to) { app.settings.setQuietHours(quiet.copy(to = it)) } }, Modifier.fillMaxWidth())
                 }
             }
+
+            SwitchRow("Tell me when a source goes quiet", "For sources that write every day: after 24 hours with nothing.",
+                silenceAlerts, { app.settings.setSilenceAlerts(it) }, Modifier.testTag("silence_switch"))
 
             val known = (sources as? Read.Ok)?.value.orEmpty()
             if (known.isNotEmpty()) {
