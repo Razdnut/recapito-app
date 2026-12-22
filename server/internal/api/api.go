@@ -130,6 +130,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /hooks/discord/{secret}", s.handleDiscord)
 	mux.HandleFunc("POST /hooks/slack/{secret}", s.handleSlack)
 	mux.HandleFunc("POST /hooks/webhook/{secret}", s.handleWebhook)
+	// Apprise clients take the key in the address or in a header.
+	mux.HandleFunc("POST /notify", s.handleApprise)
+	mux.HandleFunc("POST /notify/{$}", s.handleApprise)
+	mux.HandleFunc("POST /notify/{secret}", s.handleApprise)
+	mux.HandleFunc("POST /notify/{secret}/{$}", s.handleApprise)
 
 	// Receivers. Literal paths above and below win over the {topic} wildcard,
 	// which is why store.ValidNtfyTopic keeps those names out of topics.

@@ -63,7 +63,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
   {
     id: "slack",
     label: "Slack format",
-    summary: "Accepts part of the Slack incoming webhook format. It does not talk to Slack.",
+    summary: "Accepts part of the Slack incoming webhook format, which Mattermost and Rocket.Chat senders also use. It does not talk to any of them.",
     endpoint: "POST {server}/hooks/slack/{credential}",
     auth: "The credential is the last part of the address.",
     fields: [
@@ -86,6 +86,20 @@ export const PROTOCOLS: ProtocolInfo[] = [
     unsupported: "Files are not stored. There is no template language: you choose fields from the last payload.",
     needsTopic: false,
   },
+  {
+    id: "apprise",
+    label: "Apprise",
+    summary: "For tools that send through Apprise: they use an apprise:// address.",
+    endpoint: "POST {server}/notify/{credential}",
+    auth: "The credential is the Apprise key, in the address or in X-Apprise-Config-ID.",
+    fields: [
+      { name: "body", note: "Message text." },
+      { name: "title", note: "Notification title." },
+      { name: "type", note: "info, success, warning or failure." },
+    ],
+    unsupported: "Messages are kept here, not forwarded to other services. Attachments are not stored and formatting is not applied; the message lists what was not applied.",
+    needsTopic: false,
+  },
 ];
 
 export function protocolInfo(id: string): ProtocolInfo | undefined {
@@ -106,6 +120,8 @@ export function endpointFor(p: Protocol, server: string, credential: string | un
       return `${server}/hooks/slack/${cred}`;
     case "webhook":
       return `${server}/hooks/webhook/${cred}`;
+    case "apprise":
+      return `${server}/notify/${cred}`;
   }
 }
 
@@ -124,6 +140,8 @@ export function exampleFor(p: Protocol, server: string, credential: string | und
       return `curl -H 'Content-Type: application/json' -d '{"text":"Nightly backup completed"}' ${url}`;
     case "webhook":
       return `curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message":"Nightly backup completed"}' ${url}`;
+    case "apprise":
+      return `apprise -t 'Backup finished' -b 'Nightly backup completed' '${server.replace(/^http/, "apprise")}/${cred}'`;
   }
 }
 

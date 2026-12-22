@@ -47,6 +47,8 @@ Content types: `application/json`, or `application/x-www-form-urlencoded` with t
 
 Answers are plain text: `200 ok`, or one of `invalid_payload` (`400`, also invalid JSON, too many blocks, text over 32,768 characters), `no_text` (`400`), `payload_too_large` (`413`), `invalid_token` (`403`), `action_prohibited` (`403`), `rate_limited` (`429` with `Retry-After`), `service_unavailable` (`503`, nothing stored).
 
+Mattermost and Rocket.Chat incoming webhooks use the same shape, so their senders work with this address. A Mattermost `props.card` is added to the text, an attachment's `title_link` becomes the message's link, and `channel`, `username`, `alias`, icons, colors and images are ignored. A sender that builds the address itself as `<server>/hooks/<token>` cannot be pointed here; it needs a field for the whole webhook URL.
+
 ## Generic webhook
 
 For a service that can only POST to an address. Create a `webhook` integration and give the service `POST /hooks/webhook/<secret>`. The secret works like the ones above.
@@ -81,6 +83,22 @@ The title is the group's summary or alert name, the text its description, the pr
 **Answers.** `200` with `{"id":"msg_…"}`. An empty request is `400`, text fields over the body limit `413`, too many requests `429`, and `503` means nothing was stored.
 
 **The last payload** is kept so you can choose fields. Only the signed-in admin can read it. It is deleted after the retention time, when you clear the history, and with the integration.
+
+## Apprise
+
+`POST /notify/<credential>`, or `POST /notify` with the credential in `X-Apprise-Config-ID`, as current Apprise clients send it. When both are present the header wins. Without either, `/notify` is an ordinary ntfy topic name.
+
+| Apprise field | In Recapito |
+| --- | --- |
+| `body` | Message text. A `text/plain`, `text/markdown` or `text/html` request is all body. |
+| `title` | Title. Also `X-Apprise-Title` or `?title=`. |
+| `type` | `info` and `success` default priority, `warning` high, `failure` urgent. Also `X-Apprise-Type` or `?type=`. |
+| `format` | Markdown and HTML are shown as they are written, with a notice. |
+| `urls` | Not used and not stored: Recapito does not forward messages. |
+| `tag` | Ignored. |
+| Attachments and files | Not stored; the message names them in a notice. |
+
+A stored message answers `200` with `{"error": null, "id": "…"}`. Errors are `{"error": "reason"}`. Recapito does not serve the rest of Apprise API (saved configurations, `/status`, the web pages).
 
 ## Retries
 

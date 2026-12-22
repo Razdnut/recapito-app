@@ -194,7 +194,7 @@ func (s *Store) CreateIntegration(ctx context.Context, name, protocol, topic str
 		if !ValidNtfyTopic(topic) {
 			return Integration{}, "", ErrInvalid
 		}
-	case "gotify", "discord", "slack", "webhook":
+	case "gotify", "discord", "slack", "webhook", "apprise":
 	default:
 		return Integration{}, "", ErrInvalid
 	}
