@@ -46,6 +46,7 @@ class Notifications(private val context: Context) : MessageNotifier {
         val title = m.title.ifBlank { m.sourceName.ifBlank { "Recapito" } }
         val n = NotificationCompat.Builder(context, channelId(m.priority))
             .setSmallIcon(R.drawable.ic_stat_recapito)
+                .setColor(PINE)
             .setContentTitle(title)
             .setContentText(m.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(m.text))
@@ -59,6 +60,7 @@ class Notifications(private val context: Context) : MessageNotifier {
     fun foregroundNotification(status: ConnectionStatus): Notification =
         NotificationCompat.Builder(context, CONNECTION_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_recapito)
+                .setColor(PINE)
             .setContentTitle("Recapito")
             .setContentText(describe(status.state))
             .setOngoing(true)
@@ -85,6 +87,7 @@ class Notifications(private val context: Context) : MessageNotifier {
             REVOKED_ID,
             NotificationCompat.Builder(context, CONNECTION_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_recapito)
+                .setColor(PINE)
                 .setContentTitle("Recapito disconnected")
                 .setContentText("The server no longer accepts this phone. Open Recapito to pair again.")
                 .setAutoCancel(true)
@@ -102,6 +105,9 @@ class Notifications(private val context: Context) : MessageNotifier {
         const val CONNECTION_CHANNEL = "connection"
         const val FOREGROUND_ID = 1
         const val REVOKED_ID = 2
+
+        /** Pine from docs/brand/README.md, the accent of the status icon. */
+        const val PINE = 0xFF185743.toInt()
 
         fun channelId(p: MappedPriority) = "messages_${p.wireName}"
 

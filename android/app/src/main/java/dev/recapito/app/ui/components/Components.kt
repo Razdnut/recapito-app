@@ -1,0 +1,261 @@
+package dev.recapito.app.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import dev.recapito.app.R
+import dev.recapito.app.model.MappedPriority
+import dev.recapito.app.model.Message
+import dev.recapito.app.sync.ConnectionState
+import dev.recapito.app.ui.theme.ControlShape
+import dev.recapito.app.ui.theme.Recapito
+import dev.recapito.app.ui.theme.Spacing
+import dev.recapito.app.ui.theme.monoStyle
+import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as JavaTextStyle
+import java.util.Locale
+
+/** Two 1 dp lines 2 dp apart: the ruled line of a receipt register. */
+@Composable
+fun DoubleRule(color: Color, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(color))
+        Box(Modifier.fillMaxWidth().height(2.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(color))
+    }
+}
+
+/** Dark in both themes, drawn behind the status bar; the connection line, when given, sits under the logo. */
+@Composable
+fun TopBar(modifier: Modifier = Modifier, connection: (@Composable () -> Unit)? = null) {
+    val c = Recapito.colors
+    Column(modifier.fillMaxWidth().background(c.head).statusBarsPadding()) {
+        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.l), contentAlignment = Alignment.CenterStart) {
+            Image(painterResource(R.drawable.recapito_logo), contentDescription = "Recapito", modifier = Modifier.height(20.dp))
+        }
+        if (connection != null) connection()
+        Box(Modifier.padding(top = Spacing.s)) { DoubleRule(c.headLine) }
+    }
+}
+
+@Composable
+fun ConnectionShape(state: ConnectionState, modifier: Modifier = Modifier) {
+    val c = Recapito.colors
+    val color = when (state) {
+        ConnectionState.Connected -> c.headOk
+        ConnectionState.Connecting -> c.headSoft
+        is ConnectionState.Reconnecting -> c.headWarn
+        ConnectionState.Revoked -> c.headDanger
+        ConnectionState.Idle -> c.headSoft
+    }
+    // The words beside the shape carry the meaning for screen readers.
+    Canvas(modifier.size(12.dp).clearAndSetSemantics { }) {
+        val w = 1.5.dp.toPx()
+        val inset = w / 2
+        val box = Size(size.width - w, size.height - w)
+        when (state) {
+            ConnectionState.Connected -> drawCircle(color)
+            ConnectionState.Connecting -> drawCircle(color, radius = size.width / 2 - inset, style = Stroke(w))
+            is ConnectionState.Reconnecting -> {
+                drawArc(color, 20f, 140f, false, Offset(inset, inset), box, style = Stroke(w, cap = StrokeCap.Butt))
+                drawArc(color, 200f, 140f, false, Offset(inset, inset), box, style = Stroke(w, cap = StrokeCap.Butt))
+            }
+            ConnectionState.Revoked -> {
+                drawLine(color, Offset(1.5f, 1.5f), Offset(size.width - 1.5f, size.height - 1.5f), w)
+                drawLine(color, Offset(size.width - 1.5f, 1.5f), Offset(1.5f, size.height - 1.5f), w)
+            }
+            ConnectionState.Idle -> drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), w)
+        }
+    }
+}
+
+/** Shape, the words from Notifications.describe, and the last contact, under the logo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConnectionLine(state: ConnectionState, stateWords: String, lastContact: String, stateTag: Modifier, contactTag: Modifier) {
+    val c = Recapito.colors
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            ConnectionShape(state)
+            Text(stateWords, style = monoStyle(12), color = c.headText, modifier = stateTag)
+        }
+        Text(lastContact, style = monoStyle(12), color = c.headSoft, modifier = contactTag)
+    }
+}
+
+/** Screen title underlined by a double rule in the outline colour. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(top = Spacing.xl)) {
+        Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+        DoubleRule(MaterialTheme.colorScheme.outline, Modifier.padding(top = Spacing.s))
+    }
+}
+
+enum class NoticeTone { Warn, Danger }
+
+/** 3 dp start rule on a container fill; the words come first and an action follows when there is a next step. */
+@Composable
+fun NoticeBlock(text: String, tone: NoticeTone, textModifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    val c = Recapito.colors
+    val rule = if (tone == NoticeTone.Warn) c.warn else MaterialTheme.colorScheme.error
+    val fill = if (tone == NoticeTone.Warn) c.warnContainer else MaterialTheme.colorScheme.errorContainer
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(fill)) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(rule))
+        Column(Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = rule, modifier = textModifier)
+            if (action != null) action()
+        }
+    }
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = ControlShape) {
+        Text(text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, destructive: Boolean = false) {
+    val color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    OutlinedButton(
+        onClick, modifier.heightIn(min = 48.dp), shape = ControlShape,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (destructive) color else MaterialTheme.colorScheme.outline),
+    ) { Text(text, style = MaterialTheme.typography.labelLarge) }
+}
+
+@Composable
+fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+)
+
+@Composable
+fun LabelValueRow(label: String, value: String, modifier: Modifier = Modifier, mono: Boolean = false) {
+    Column(modifier.fillMaxWidth().padding(vertical = Spacing.s)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = if (mono) monoStyle(13) else MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+fun DayHeader(label: String) {
+    Column(Modifier.fillMaxWidth().padding(top = Spacing.l)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = Spacing.xs))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)
+    }
+}
+
+private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
+
+private fun parse(received: String): java.time.ZonedDateTime? = try {
+    OffsetDateTime.parse(received).atZoneSameInstant(ZoneId.systemDefault())
+} catch (e: Exception) {
+    try { Instant.parse(received).atZone(ZoneId.systemDefault()) } catch (e2: Exception) { null }
+}
+
+fun dayOf(m: Message): LocalDate? = parse(m.receivedAt)?.toLocalDate()
+
+/** "Today · Monday 21 December", or without the first word for other days. */
+fun dayLabel(day: LocalDate?, today: LocalDate = LocalDate.now()): String {
+    if (day == null) return "Earlier"
+    val weekday = day.dayOfWeek.getDisplayName(JavaTextStyle.FULL, Locale.getDefault())
+    val month = day.month.getDisplayName(JavaTextStyle.FULL, Locale.getDefault())
+    val date = "$weekday ${day.dayOfMonth} $month"
+    return when (day) {
+        today -> "Today · $date"
+        today.minusDays(1) -> "Yesterday · $date"
+        else -> date
+    }
+}
+
+private fun priorityWord(p: MappedPriority): String? = if (p == MappedPriority.DEFAULT) null else p.wireName
+
+/** A row of at least 72 dp: time, then title, at most two lines of text, and the source with the priority word. */
+@Composable
+fun MessageRow(m: Message, modifier: Modifier = Modifier) {
+    val c = Recapito.colors
+    val urgent = m.priority == MappedPriority.URGENT
+    val bold = urgent || m.priority == MappedPriority.HIGH
+    val muted = m.priority == MappedPriority.MIN
+    val time = parse(m.receivedAt)?.format(timeFormat).orEmpty()
+    val title = m.title.ifBlank { m.sourceName }
+    val word = priorityWord(m.priority)
+    val accent = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant
+    val titleColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    val meta = listOfNotNull(m.sourceName.ifBlank { null }, word).joinToString(" · ")
+    // TalkBack reads time, title, priority, source, whatever the visual order.
+    val spoken = listOfNotNull(time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null }).joinToString(", ")
+    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken }) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp)) {
+            if (urgent) Box(Modifier.width(3.dp).fillMaxHeight().background(c.warn))
+            Row(Modifier.padding(vertical = Spacing.m).padding(start = if (urgent) Spacing.m - 3.dp else 0.dp)) {
+                Text(time, style = monoStyle(13, if (urgent) FontWeight.Bold else FontWeight.Normal),
+                    color = accent, modifier = Modifier.widthIn(min = 44.dp).padding(end = Spacing.m))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (bold) FontWeight.Bold else if (m.priority == MappedPriority.LOW || muted) FontWeight.Normal else FontWeight.Medium),
+                        color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall,
+                        color = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (urgent) FontWeight.Bold else null)
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+    }
+}

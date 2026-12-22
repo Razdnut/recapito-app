@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window shows paper (or dark paper) from the first frame, so a cold start does not flash white. -->
+    <style name="Theme.Recapito" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_paper</item>
+    </style>
+</resources>

@@ -2,6 +2,11 @@
 
 The app in `android/` pairs with a Recapito server, keeps one event stream open in a foreground service, stores what it receives locally and raises a notification per message. Screens for browsing, search, filters, device management and privacy settings arrive in a later piece; this one has a pairing screen and a status screen.
 
+## Look
+
+The app uses the same Registro di ricezione look as the admin web app: pine and paper colours, a dark top bar with the logo and a double rule, 2 dp corners, no shadows, monospace for times, addresses and counts. Light or dark follows the system setting; there is no switch in the app, and Android's dynamic colour is not used because the brand files forbid recolouring. The theme is in `android/app/src/main/java/dev/recapito/app/ui/theme/` and the shared pieces (top bar, connection line, notice block, message row) are in `ui/components/`.
+
+
 ## Pairing
 
 Two ways, both ending in `POST /api/v1/devices/pair` with the one-time pairing token:
