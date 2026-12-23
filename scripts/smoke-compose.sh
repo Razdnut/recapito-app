@@ -132,7 +132,7 @@ docker run --rm --network none -v "$DATA:/data:ro" --entrypoint ls "$IMAGE" /dat
 dc up -d >/dev/null 2>&1 || { dc logs >&2; fail "second docker compose up"; }
 wait_ready
 login
-titles=$(admin "$(url '/api/v1/messages?limit=200')" | jq -r '[.messages[].title] | join(",")')
+titles=$(admin "$(url '/api/v1/messages?limit=200')" | jq -r '[.messages[] | select(.source.protocol != "recapito") | .title] | join(",")')
 [ "$titles" = kept-in-folder ] || fail "after down -v and up the messages are: $titles"
 ok "after docker compose down -v and up, the password and the message are still there"
 echo "ALL CHECKS PASSED"

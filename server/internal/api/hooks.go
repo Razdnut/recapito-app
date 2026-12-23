@@ -48,7 +48,7 @@ const (
 func (s *Server) hookIntegration(w http.ResponseWriter, r *http.Request, st hookStyle) (store.Integration, string, bool) {
 	tok := r.PathValue("secret")
 	reject := func() (store.Integration, string, bool) {
-		if ok, wait := s.authFail.Allow(s.clientIP(r)); !ok {
+		if ok, wait := s.checkFailed(r, true); !ok {
 			w.Header().Set("Retry-After", retrySeconds(wait))
 			st.fail(w, http.StatusTooManyRequests, errRateLimited, nil)
 			return store.Integration{}, "", false

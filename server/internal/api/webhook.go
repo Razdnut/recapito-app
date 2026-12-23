@@ -72,7 +72,11 @@ func parseWebhookBody(mediaType string, body []byte) webhookPayload {
 	}
 	p := webhookPayload{text: raw}
 	if isJSON {
-		p.notices = []string{"webhook body is not valid JSON and is shown as text"}
+		reason := "webhook body is not valid JSON and is shown as text"
+		if jsonTooDeep(raw) {
+			reason = "webhook body is nested too deeply and is shown as text"
+		}
+		p.notices = []string{reason}
 	}
 	return p
 }
@@ -83,6 +87,9 @@ func parseJSONDoc(raw string) (any, bool) {
 	if !strings.HasPrefix(t, "{") && !strings.HasPrefix(t, "[") {
 		return nil, false
 	}
+	if jsonTooDeep(t) {
+		return nil, false
+	}
 	d := json.NewDecoder(strings.NewReader(t))
 	d.UseNumber()
 	var doc any
@@ -90,6 +97,31 @@ func parseJSONDoc(raw string) (any, bool) {
 		return nil, false
 	}
 	return doc, true
+}
+
+// maxJSONDepth is far beyond what alerts nest. Showing a nested value costs
+// memory that grows with the square of its depth, so depth needs its own limit.
+const maxJSONDepth = 32
+
+// jsonTooDeep reports whether objects and arrays in raw nest past maxJSONDepth.
+func jsonTooDeep(raw string) bool {
+	depth, quoted := 0, false
+	for i := 0; i < len(raw); i++ {
+		switch c := raw[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '{' || c == '[':
+			if depth++; depth > maxJSONDepth {
+				return true
+			}
+		case c == '}' || c == ']':
+			depth--
+		}
+	}
+	return false
 }
 
 // looksLikeForm tells key=value pairs from a sentence sent with curl -d.
@@ -160,9 +192,16 @@ func display(v any) string {
 	var b strings.Builder
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
-	e.SetIndent("", "  ")
 	if e.Encode(v) != nil {
 		return ""
+	}
+	// Text that will be cut anyway is not worth indenting.
+	if b.Len() <= maxTextRunes {
+		b.Reset()
+		e.SetIndent("", "  ")
+		if e.Encode(v) != nil {
+			return ""
+		}
 	}
 	return strings.TrimSpace(b.String())
 }

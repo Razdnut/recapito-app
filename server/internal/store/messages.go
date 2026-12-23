@@ -132,18 +132,22 @@ func (s *Store) insertMessage(ctx context.Context, m model.Message, credentialHa
 		return model.Message{}, err
 	}
 	defer tx.Rollback()
+	// The server's own messages belong to no integration.
+	system := m.Source.Protocol == model.ProtocolRecapito && credentialHash == ""
 	upd := "UPDATE integrations SET last_received_at = ? WHERE id = ?"
 	updArgs := []any{s.ms(m.ReceivedAt), m.Source.IntegrationID}
 	if credentialHash != "" {
 		upd += " AND credential_hash = ? AND enabled = 1"
 		updArgs = append(updArgs, credentialHash)
 	}
-	ur, err := tx.ExecContext(ctx, upd, updArgs...)
-	if err != nil {
-		return model.Message{}, err
-	}
-	if n, _ := ur.RowsAffected(); n == 0 {
-		return model.Message{}, ErrNotFound
+	if !system {
+		ur, err := tx.ExecContext(ctx, upd, updArgs...)
+		if err != nil {
+			return model.Message{}, err
+		}
+		if n, _ := ur.RowsAffected(); n == 0 {
+			return model.Message{}, ErrNotFound
+		}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO messages(id, integration_id, protocol, received_at, priority_rank, title, text, body_json, size)
 		VALUES (?,?,?,?,?,?,?,?,?)`, m.ID, m.Source.IntegrationID, string(m.Source.Protocol), s.ms(m.ReceivedAt),
@@ -174,47 +178,105 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-// trimToSize deletes the oldest messages until the retained total fits limit,
-// never touching keep. The total comes from message_stats and only the oldest
-// rows needed are read, so an insert under the limit costs one small query.
+// trimToSize deletes messages until the retained total fits limit, never
+// touching keep. A source that holds more than half of the space pays first,
+// with its own oldest messages, so one that floods the server cannot erase the
+// others' history; after that the oldest messages go, whoever sent them. The
+// totals come from message_stats and source_stats and only the oldest rows
+// needed are read, so an insert under the limit costs one small query.
 func trimToSize(ctx context.Context, e execer, limit, keep int64) (int64, error) {
 	var total int64
 	if err := e.QueryRowContext(ctx, "SELECT total_bytes FROM message_stats WHERE id = 1").Scan(&total); err != nil {
 		return 0, err
 	}
 	excess := total - limit
-	var cut int64
-	for excess > 0 {
-		rows, err := e.QueryContext(ctx, "SELECT cursor, size FROM messages WHERE cursor > ? AND cursor <> ? ORDER BY cursor LIMIT 256", cut, keep)
+	if excess <= 0 {
+		return 0, nil
+	}
+	big, err := sourcesOver(ctx, e, limit/2)
+	if err != nil {
+		return 0, err
+	}
+	var removed int64
+	for _, src := range big {
+		n, freed, err := evict(ctx, e, src.id, min(excess, src.bytes-limit/2), keep)
 		if err != nil {
 			return 0, err
 		}
+		removed, excess = removed+n, excess-freed
+	}
+	n, _, err := evict(ctx, e, "", excess, keep)
+	return removed + n, err
+}
+
+type sourceBytes struct {
+	id    string
+	bytes int64
+}
+
+// sourcesOver lists the sources whose messages take more than share bytes, largest first.
+func sourcesOver(ctx context.Context, e execer, share int64) ([]sourceBytes, error) {
+	rows, err := e.QueryContext(ctx, "SELECT integration_id, total_bytes FROM source_stats WHERE total_bytes > ? ORDER BY total_bytes DESC", share)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []sourceBytes
+	for rows.Next() {
+		var s sourceBytes
+		if err := rows.Scan(&s.id, &s.bytes); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// evict deletes the oldest messages of one source, or of all when source is
+// empty, until at least need bytes are free. It records how far it went, which
+// is how a client that was away learns that it missed something.
+func evict(ctx context.Context, e execer, source string, need, keep int64) (removed, freed int64, err error) {
+	where, args := "cursor <> ?", []any{keep}
+	if source != "" {
+		where, args = where+" AND integration_id = ?", append(args, source)
+	}
+	with := func(cursor int64) []any { return append(args[:len(args):len(args)], cursor) }
+	var cut int64
+	for freed < need {
+		rows, err := e.QueryContext(ctx, "SELECT cursor, size FROM messages WHERE "+where+" AND cursor > ? ORDER BY cursor LIMIT 256", with(cut)...)
+		if err != nil {
+			return 0, 0, err
+		}
 		n := 0
-		for rows.Next() && excess > 0 {
+		for freed < need && rows.Next() {
 			var cur, size int64
 			if err := rows.Scan(&cur, &size); err != nil {
 				rows.Close()
-				return 0, err
+				return 0, 0, err
 			}
-			cut, excess, n = cur, excess-size, n+1
+			cut, freed, n = cur, freed+size, n+1
 		}
 		iterErr := rows.Err()
 		rows.Close()
 		if iterErr != nil {
-			return 0, iterErr
+			return 0, 0, iterErr
 		}
 		if n == 0 {
 			break
 		}
 	}
 	if cut == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
-	res, err := e.ExecContext(ctx, "DELETE FROM messages WHERE cursor <= ? AND cursor <> ?", cut, keep)
+	res, err := e.ExecContext(ctx, "DELETE FROM messages WHERE "+where+" AND cursor <= ?", with(cut)...)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return res.RowsAffected()
+	if _, err := e.ExecContext(ctx, "UPDATE message_stats SET evicted_cursor = MAX(evicted_cursor, ?) WHERE id = 1", cut); err != nil {
+		return 0, 0, err
+	}
+	removed, err = res.RowsAffected()
+	return removed, freed, err
 }
 
 // Prune deletes messages older than the retention window or over the storage
@@ -367,8 +429,22 @@ func (s *Store) List(ctx context.Context, f MessageFilter) (MessagePage, error) 
 	if page.OldestAvailable, page.LatestCursor, err = s.Bounds(ctx); err != nil {
 		return MessagePage{}, err
 	}
-	page.GapDetected = f.AfterCursor > 0 && f.AfterCursor < page.OldestAvailable-1
-	return page, nil
+	page.GapDetected, err = s.Gap(ctx, f.AfterCursor, page.OldestAvailable)
+	return page, err
+}
+
+// Gap reports whether messages after cursor after are gone: the oldest one left
+// is not the next, or the space limit removed a later one from between others.
+func (s *Store) Gap(ctx context.Context, after, oldest int64) (bool, error) {
+	if after <= 0 {
+		return false, nil
+	}
+	if after < oldest-1 {
+		return true, nil
+	}
+	var evicted int64
+	err := s.db.QueryRowContext(ctx, "SELECT evicted_cursor FROM message_stats WHERE id = 1").Scan(&evicted)
+	return after < evicted, err
 }
 
 // CursorByID returns the cursor of the stored message with the given id.

@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,13 +16,13 @@ import (
 func (s *Server) deviceAuth(w http.ResponseWriter, r *http.Request) (store.Device, bool) {
 	tok := bearer(r)
 	if !secret.HasPrefix(tok, secret.PrefixDevice) {
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, tok != "")
 		return store.Device{}, false
 	}
 	d, err := s.st.DeviceByCredential(r.Context(), tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.denyAuth(w, r)
+			s.denyAuth(w, r, tok != "")
 		} else {
 			s.internalError(w, "device lookup", err)
 		}
@@ -43,7 +44,7 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !secret.HasPrefix(in.PairingToken, secret.PrefixPairing) {
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, true)
 		return
 	}
 	if in.Platform == "" {
@@ -52,7 +53,7 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 	d, tok, latest, err := s.st.PairDevice(r.Context(), in.PairingToken, in.DeviceName, in.Platform)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, true)
 		return
 	case errors.Is(err, store.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "invalid_device", "Device name is required and must be under 100 characters.")
@@ -61,6 +62,8 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "pair", err)
 		return
 	}
+	s.securityEvent(r, eventDevicePaired)
+	s.securityAlert(r.Context(), model.PriorityHigh, "New phone paired", fmt.Sprintf("%q was paired from %s and can now read your messages. If it was not you, revoke it on the Phones page.", d.Name, s.shownIP(r)))
 	writeJSON(w, http.StatusCreated, map[string]any{"device": d, "device_token": tok, "latest_cursor": latest})
 }
 

@@ -42,14 +42,17 @@ All values come from environment variables; a bad value stops startup with a mes
 | `RECAPITO_MAX_CONNECTIONS` | `1000` | Open TCP connections. |
 | `RECAPITO_MAX_STREAMS` / `RECAPITO_MAX_STREAMS_PER_CLIENT` | `200` / `3` | Concurrent event streams overall and per client. |
 | `RECAPITO_HEARTBEAT_SECONDS` | `25` | Event-stream heartbeat. |
+| `RECAPITO_SECURITY_ALERTS` | `true` | Send the phones a message about an admin sign-in, a newly paired phone and repeated failed attempts. See [security](security.md#know-when-someone-tries-to-get-in). |
 
-Rate budgets are independent and answer `429` with `Retry-After` once exceeded. Failed credential checks also have a separate, fixed limit per client address (20 per minute, burst 10). HTTP timeouts are 10 seconds for headers, 30 seconds for reads and writes, and 120 seconds idle. The event stream sets its own write deadline per frame.
+Rate budgets are independent and answer `429` with `Retry-After` once exceeded. Failed credential checks also have a separate, fixed limit per client address (20 per minute, burst 10). Every limit per client address counts an IPv6 client by its /64 network, because one connection owns all of its addresses. HTTP timeouts are 10 seconds for headers, 30 seconds for reads and writes, and 120 seconds idle. The event stream sets its own write deadline per frame.
 
 ### Retention and storage
 
 Messages are kept for 7 days, up to 256 MiB, unless you choose otherwise on the **Settings** page of the admin web app. Version 0.1.0 kept them for 12 hours: after an update the new default applies, unless you had set a duration yourself.
 
 In the API, use `GET /api/v1/admin/settings` to read the policy and `PATCH /api/v1/admin/settings` to change it, authenticated as an admin with a CSRF token for the mutation. The JSON fields are `retention_hours` (default `168`, allowed `1`–`8760`) and `max_storage_bytes` (default `268435456`, minimum `1048576`). These settings live in SQLite, not in the environment. The patch can update either or both fields and applies the policy and prunes in one transaction. Pruning also runs at startup and every minute; the storage limit is applied on every insert without evicting the message just stored. The limit counts retained JSON records, not the entire SQLite file and its indexes, free pages, or sidecars. Leave spare disk space.
+
+When the storage limit is reached, an integration that holds more than half of the space loses its own oldest messages first, so one that floods the server cannot push out what the others sent. After that the oldest messages go, whoever sent them. A phone that missed a removed message is told so (`gap_detected`).
 
 If SQLite cannot take a write (disk full, read-only, locked past the timeout), source and admin writes answer `503` with `Retry-After` and nothing is stored, so senders retry. While another process holds the lock or the volume is full, `/healthz` also answers `503` with `{"status":"degraded"}`; see the [health endpoint](private-api.md#4-health-endpoint).
 
@@ -72,6 +75,21 @@ The source credential appears in the response that creates or rotates an integra
 ## Logs
 
 Each request logs one line: route pattern (not the URL), status and duration. Bodies, headers, cookies, query strings and path segments are never logged, so secret webhook paths cannot leak. Errors log the operation name and the storage error text.
+
+Sign-ins, newly paired phones and failed attempts also log a line with the client's address:
+
+```
+time=2026-01-01T12:00:00.000Z level=WARN msg=security event=login_failed ip=203.0.113.7 route="POST /api/v1/admin/login"
+```
+
+| `event` | Meaning |
+|---|---|
+| `login` | Someone signed in to the admin web app. |
+| `login_failed` / `login_throttled` | A wrong password, or an attempt over the login limit. |
+| `credential_rejected` / `credential_throttled` | A key, token or webhook address that is not valid, or one more after too many of them. |
+| `device_paired` | A phone was paired. |
+
+A request with no credential at all is not logged as an attempt. The address is right only when `RECAPITO_TRUSTED_PROXIES` matches your proxy; otherwise it is the proxy's own. See [security](security.md#know-when-someone-tries-to-get-in) for blocking addresses.
 
 ## Transport limits
 

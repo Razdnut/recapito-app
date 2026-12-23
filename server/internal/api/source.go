@@ -23,13 +23,13 @@ const (
 func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	tok := bearer(r)
 	if !secret.HasPrefix(tok, secret.PrefixSource) {
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, tok != "")
 		return
 	}
 	integ, err := s.st.IntegrationByCredential(r.Context(), tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.denyAuth(w, r)
+			s.denyAuth(w, r, tok != "")
 			return
 		}
 		s.internalError(w, "ingest lookup", err)
@@ -81,7 +81,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			// Rotated, disabled or deleted after the check above and before the commit.
-			s.denyAuth(w, r)
+			s.denyAuth(w, r, tok != "")
 			return
 		}
 		if errors.Is(err, store.ErrInvalid) {

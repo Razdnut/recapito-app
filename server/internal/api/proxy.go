@@ -68,7 +68,8 @@ func (s *Server) fromTrustedProxy(r *http.Request) bool {
 	return ok && s.isTrustedProxy(peer)
 }
 
-// clientIP is the address the per-address limits count against.
+// clientIP is the address a request comes from, for the per-address limits and
+// the security log.
 //
 // With trusted proxies, X-Forwarded-For is read from right to left, skipping
 // every trusted proxy, and the first other address is the client: entries to
@@ -115,6 +116,22 @@ func (s *Server) clientIP(r *http.Request) string {
 		nearest = a
 	}
 	return nearest.String()
+}
+
+// clientKey is what the per-address limits count against: the client's address,
+// or its /64 network for IPv6. One IPv6 connection usually holds a whole /64,
+// so counting single addresses would give one client an endless budget.
+func (s *Server) clientKey(r *http.Request) string {
+	ip := s.clientIP(r)
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Unmap().Is6() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
 }
 
 // parseHop accepts a bare address, as proxies write it, or one with a port.

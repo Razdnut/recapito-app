@@ -187,13 +187,14 @@ The Compose files above read `RECAPITO_VERSION` (default `latest`, which follows
 | `RECAPITO_DB` | `/data/recapito.db` | Database file (`recapito.db` outside the image). Leave it. |
 | `RECAPITO_MAX_BODY_BYTES` | `65536` | Largest request from a sender, attached files excluded. |
 | `RECAPITO_SOURCE_RATE_PER_MIN` / `RECAPITO_SOURCE_BURST` | `120` / `30` | Messages per minute and burst for each integration. |
-| `RECAPITO_IP_RATE_PER_MIN` / `RECAPITO_IP_BURST` | `600` / `120` | Requests per client address. |
+| `RECAPITO_IP_RATE_PER_MIN` / `RECAPITO_IP_BURST` | `600` / `120` | Requests per client address. An IPv6 client counts as its /64 network. |
 | `RECAPITO_READER_RATE_PER_MIN` / `RECAPITO_READER_BURST` | `300` / `60` | Requests per signed-in admin or phone. |
 | `RECAPITO_LOGIN_RATE_PER_MIN` / `RECAPITO_LOGIN_BURST` | `20` / `10` | Login attempts per client address. |
 | `RECAPITO_MAX_VERIFICATIONS` | `4` | Password checks at once. |
 | `RECAPITO_MAX_CONNECTIONS` | `1000` | Open connections. |
 | `RECAPITO_MAX_STREAMS` / `RECAPITO_MAX_STREAMS_PER_CLIENT` | `200` / `3` | Live event streams, in total and per client. |
 | `RECAPITO_HEARTBEAT_SECONDS` | `25` | Heartbeat of the live stream. |
+| `RECAPITO_SECURITY_ALERTS` | `true` | Tell the phones about an admin sign-in, a new phone and repeated failed attempts. |
 
 How long messages are kept (7 days) and how much space they use (256 MiB) are set on the **Settings** page, not with variables. See [configuration](docs/server-core.md#configuration).
 

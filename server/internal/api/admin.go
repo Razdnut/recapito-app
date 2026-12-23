@@ -22,13 +22,14 @@ const sessionCookie = "recapito_session"
 func (s *Server) adminAuth(w http.ResponseWriter, r *http.Request, mutating bool) (store.Session, bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || !secret.HasPrefix(c.Value, secret.PrefixSession) {
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, err == nil)
 		return store.Session{}, false
 	}
 	sess, err := s.st.SessionByToken(r.Context(), c.Value)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			s.denyAuth(w, r)
+			// Usually a session that ended while its tab was open, so it is no failed attempt.
+			s.denyAuth(w, r, false)
 		} else {
 			s.internalError(w, "session lookup", err)
 		}
@@ -55,7 +56,9 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// Admit the attempt before any password work: every attempt, right or wrong,
 	// spends the address's login budget, and only a few verifications run at once,
 	// so login cannot be used to exhaust CPU or memory (argon2 is deliberately heavy).
-	if !s.budget(w, s.loginRL, s.clientIP(r)) {
+	if ok, wait := s.loginRL.Allow(s.clientKey(r)); !ok {
+		s.securityFailure(r, eventLoginThrottled)
+		tooMany(w, wait)
 		return
 	}
 	var in struct {
@@ -86,6 +89,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return m
 	}()
 	if err != nil || !match {
+		s.securityFailure(r, eventLoginFailed)
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "Username or password is not correct.")
 		return
 	}
@@ -99,6 +103,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "create session", err)
 		return
 	}
+	s.securityEvent(r, eventLogin)
+	s.securityAlert(r.Context(), model.PriorityDefault, "Admin sign-in", "Someone signed in to the admin web app from "+s.shownIP(r)+". If it was not you, change the admin password: that ends every session.")
 	s.setSessionCookie(w, tok, s.cfg.SessionTTL)
 	writeJSON(w, http.StatusOK, map[string]any{"admin": map[string]string{"username": admin.Username}, "csrf_token": sess.CSRFToken, "expires_at": sess.ExpiresAt})
 }

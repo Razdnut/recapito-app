@@ -61,7 +61,7 @@ curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message
 |---|---|
 | JSON object or array | Fields, as below. |
 | `application/x-www-form-urlencoded`, `multipart/form-data` | Each form field is a field. Files are discarded, up to 25 MiB, with a notice. |
-| Anything else | The body is the message text. A body that says it is JSON and is not gets a notice too. |
+| Anything else | The body is the message text. A body that says it is JSON and is not, or is nested more than 32 levels deep, gets a notice too. |
 
 Without a chosen field, the title comes from `title` or `subject`, and the text from `message`, `text` or `body`. When there is no text field, the whole payload is shown, formatted.
 

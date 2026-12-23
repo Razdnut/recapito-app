@@ -79,6 +79,7 @@ func newEnv(t *testing.T, tweak func(*api.Config)) *env {
 	cfg.AuthFailPerMin, cfg.AuthFailBurst = 100000, 100000
 	cfg.LoginPerMin, cfg.LoginBurst = 100000, 100000
 	cfg.ReaderRatePerMin, cfg.ReaderBurst = 100000, 100000
+	cfg.SecurityAlerts = false // so that tests count only their own messages
 	if tweak != nil {
 		tweak(&cfg)
 	}
@@ -1024,7 +1025,7 @@ func TestStorageThatCannotCommitAnswers503(t *testing.T) {
 	st.SetAdmin(context.Background(), "admin", hash)
 	cfg := api.DefaultConfig()
 	cfg.Now, cfg.SecureCookies = clk.Now, false
-	cfg.LoginPerMin, cfg.LoginBurst = 1000, 1000
+	cfg.LoginPerMin, cfg.LoginBurst, cfg.SecurityAlerts = 1000, 1000, false
 	srv, _ := api.New(st, hub.New(), cfg)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()

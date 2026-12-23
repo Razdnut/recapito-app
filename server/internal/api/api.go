@@ -44,6 +44,7 @@ type Config struct {
 	HeartbeatInterval   time.Duration
 	SessionTTL          time.Duration
 	PairingTTL          time.Duration
+	SecurityAlerts      bool         // sends phones a message on a sign-in, a new phone and repeated failed attempts
 	Web                 http.Handler // serves the admin web application for every other GET; nil serves none
 	Logger              *slog.Logger
 	Now                 func() time.Time
@@ -70,6 +71,7 @@ func DefaultConfig() Config {
 		HeartbeatInterval:   25 * time.Second,
 		SessionTTL:          24 * time.Hour,
 		PairingTTL:          10 * time.Minute,
+		SecurityAlerts:      true,
 	}
 }
 
@@ -92,6 +94,7 @@ type Server struct {
 	pubMu     sync.Mutex
 	streams   *limit.Gate
 	dummyHash string
+	failures  failureWindow
 }
 
 // New builds the API on top of st.
@@ -229,7 +232,7 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 			s.log.Info("request", "route", route, "status", sw.status, "duration_ms", s.now().Sub(start).Milliseconds())
 		}()
 		if r.URL.Path != "/healthz" {
-			if ok, wait := s.ipRL.Allow(s.clientIP(r)); !ok {
+			if ok, wait := s.ipRL.Allow(s.clientKey(r)); !ok {
 				tooMany(sw, wait)
 				return
 			}
@@ -303,9 +306,10 @@ func bearer(r *http.Request) string {
 }
 
 // denyAuth answers a failed credential check. Repeated failures from one
-// address turn into 429 so credentials cannot be guessed at speed.
-func (s *Server) denyAuth(w http.ResponseWriter, r *http.Request) {
-	if ok, wait := s.authFail.Allow(s.clientIP(r)); !ok {
+// address turn into 429 so credentials cannot be guessed at speed. presented
+// says whether the request carried a credential, see checkFailed.
+func (s *Server) denyAuth(w http.ResponseWriter, r *http.Request, presented bool) {
+	if ok, wait := s.checkFailed(r, presented); !ok {
 		tooMany(w, wait)
 		return
 	}

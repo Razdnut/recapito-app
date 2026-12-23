@@ -421,3 +421,49 @@ func TestPairDeviceReturnsCursorFromSameTransaction(t *testing.T) {
 		t.Fatalf("latest = %d, err %v; want 2", latest, err)
 	}
 }
+
+// Intent: a source that floods the server uses up its own history first: below
+// half of the space, the others keep theirs. One source alone may use it all.
+func TestStorageLimitProtectsOtherSources(t *testing.T) {
+	st, _, _ := newStore(t)
+	ctx := context.Background()
+	quiet, _, _ := st.CreateIntegration(ctx, "Backup", "webhook", "")
+	loud, _, _ := st.CreateIntegration(ctx, "Loud", "webhook", "")
+	limit := int64(MinMaxStorageBytes)
+	if _, err := st.UpdateSettings(ctx, nil, &limit); err != nil {
+		t.Fatal(err)
+	}
+	put := func(i Integration, n int) {
+		for ; n > 0; n-- {
+			if _, err := st.InsertMessage(ctx, msgFor(i, strings.Repeat("x", 100<<10))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	count := func(i Integration) int {
+		p, err := st.List(ctx, MessageFilter{IntegrationID: i.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(p.Messages)
+	}
+	put(loud, 30)
+	if n := count(loud); n != 10 {
+		t.Fatalf("a single source keeps %d messages, want all 10 that fit", n)
+	}
+	put(quiet, 4)
+	put(loud, 100)
+	if q, l := count(quiet), count(loud); q != 4 || l != 6 {
+		t.Fatalf("quiet keeps %d of 4, loud %d of 6", q, l)
+	}
+	var stats, rows int64
+	if err := st.db.QueryRow("SELECT (SELECT SUM(total_bytes) FROM source_stats), (SELECT SUM(size) FROM messages)").Scan(&stats, &rows); err != nil || stats != rows {
+		t.Fatalf("per-source total %d, rows %d, %v", stats, rows, err)
+	}
+	if err := st.ClearMessages(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.db.QueryRow("SELECT COUNT(*) FROM source_stats").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("%d per-source totals left after a clear, %v", rows, err)
+	}
+}

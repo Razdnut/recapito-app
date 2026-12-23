@@ -438,7 +438,7 @@ func TestHookRetriesAfterStorageLockAndRateLimit(t *testing.T) {
 	st.SetAdmin(context.Background(), "admin", hash)
 	cfg := api.DefaultConfig()
 	cfg.Now, cfg.SecureCookies = clk.Now, false
-	cfg.LoginPerMin, cfg.LoginBurst = 1000, 1000
+	cfg.LoginPerMin, cfg.LoginBurst, cfg.SecurityAlerts = 1000, 1000, false
 	cfg.SourceRatePerMin, cfg.SourceBurst = 60, 3
 	srv, _ := api.New(st, hub.New(), cfg)
 	ts := httptest.NewServer(srv.Handler())

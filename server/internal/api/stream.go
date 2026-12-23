@@ -48,10 +48,14 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	s.pubMu.Lock()
 	sub := s.hub.Subscribe(rd.deviceID)
 	oldest, latest, boundsErr := s.st.Bounds(r.Context())
+	gap := false
+	if boundsErr == nil {
+		gap, boundsErr = s.st.Gap(r.Context(), after, oldest)
+	}
 	s.pubMu.Unlock()
 	defer s.hub.Unsubscribe(sub)
 	if !s.stillAuthorized(r, rd) {
-		s.denyAuth(w, r)
+		s.denyAuth(w, r, false)
 		return
 	}
 
@@ -80,7 +84,6 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if boundsErr != nil {
 		return
 	}
-	gap := hasAfter && after > 0 && after < oldest-1
 	ready := fmt.Sprintf(`{"type":"ready","server_time":%q,"latest_cursor":%d,"gap_detected":%t,"heartbeat_seconds":%d}`, s.now().Format(time.RFC3339), latest, gap, int(s.cfg.HeartbeatInterval/time.Second))
 	if !send(0, "ready", []byte(ready)) {
 		return

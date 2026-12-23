@@ -2,6 +2,7 @@ package limit
 
 import (
 	"net"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -113,5 +114,28 @@ func TestListenerCloseReleasesWaitingAccept(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Close did not release the Accept waiting for a slot")
+	}
+}
+
+// Intent: filling the table with new keys cannot refuse a key seen for the first
+// time, and memory stays bounded.
+func TestKeyedFullTableStillAdmitsNewKeys(t *testing.T) {
+	now := time.Unix(1000, 0)
+	k := NewKeyed(60, 1, func() time.Time { return now })
+	for i := 0; i < maxBuckets+500; i++ {
+		if ok, _ := k.Allow(strconv.Itoa(i)); !ok {
+			t.Fatalf("new key %d refused", i)
+		}
+	}
+	if len(k.buckets) != maxBuckets || k.recent.Len() != maxBuckets {
+		t.Fatalf("%d buckets, %d in order", len(k.buckets), k.recent.Len())
+	}
+	if ok, _ := k.Allow(strconv.Itoa(maxBuckets + 499)); ok {
+		t.Fatal("a recent key lost its spent budget")
+	}
+	now = now.Add(maxIdle + time.Second)
+	k.Allow("later")
+	if len(k.buckets) != 1 {
+		t.Fatalf("%d buckets after all went idle", len(k.buckets))
 	}
 }

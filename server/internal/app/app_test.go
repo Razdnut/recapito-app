@@ -68,7 +68,7 @@ func startServer(t *testing.T, db string, extraEnv ...string) *child {
 	cmd := exec.Command(os.Args[0], "serve")
 	cmd.Env = append(os.Environ(), childEnv+"=1", "RECAPITO_DB="+db, "RECAPITO_ADDR=127.0.0.1:0",
 		"RECAPITO_SECURE_COOKIES=false", "RECAPITO_SOURCE_RATE_PER_MIN=600000", "RECAPITO_SOURCE_BURST=100000",
-		"RECAPITO_IP_RATE_PER_MIN=600000", "RECAPITO_IP_BURST=100000")
+		"RECAPITO_IP_RATE_PER_MIN=600000", "RECAPITO_IP_BURST=100000", "RECAPITO_SECURITY_ALERTS=false")
 	cmd.Env = append(cmd.Env, extraEnv...)
 	stderr := &syncBuf{}
 	cmd.Stderr = stderr
