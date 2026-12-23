@@ -106,7 +106,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.securityEvent(r, eventLogin)
 	s.securityAlert(r.Context(), model.PriorityDefault, "Admin sign-in", "Someone signed in to the admin web app from "+s.shownIP(r)+". If it was not you, change the admin password: that ends every session.")
 	s.setSessionCookie(w, tok, s.cfg.SessionTTL)
-	writeJSON(w, http.StatusOK, map[string]any{"admin": map[string]string{"username": admin.Username}, "csrf_token": sess.CSRFToken, "expires_at": sess.ExpiresAt})
+	s.writeSession(w, admin.Username, sess.CSRFToken, sess.ExpiresAt)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +127,15 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"admin": map[string]string{"username": sess.Username}, "csrf_token": sess.CSRFToken, "expires_at": sess.ExpiresAt})
+	s.writeSession(w, sess.Username, sess.CSRFToken, sess.ExpiresAt)
+}
+
+// writeSession answers a login and a session check alike. The version is given
+// only here, behind a session, so a stranger cannot read which release runs.
+func (s *Server) writeSession(w http.ResponseWriter, username, csrf string, expires time.Time) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"admin": map[string]string{"username": username}, "csrf_token": csrf, "expires_at": expires, "server_version": s.cfg.Version,
+	})
 }
 
 func (s *Server) baseURL(r *http.Request) string {

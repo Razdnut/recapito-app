@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { api } from "./api";
+import { api, type SessionInfo } from "./api";
 import { Brand } from "./Brand";
 import { errorText } from "./ui";
 
-export function Login({ onSignedIn }: { onSignedIn: (username: string) => void }) {
+export function Login({ onSignedIn }: { onSignedIn: (session: SessionInfo) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,7 +16,7 @@ export function Login({ onSignedIn }: { onSignedIn: (username: string) => void }
     try {
       const s = await api.login(username, password);
       setPassword("");
-      onSignedIn(s.admin.username);
+      onSignedIn(s);
     } catch (err) {
       setError(errorText(err));
     } finally {

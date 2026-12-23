@@ -3,6 +3,7 @@ package dev.recapito.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import dev.recapito.app.notify.QuietHours
+import dev.recapito.app.ui.theme.Look
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -13,6 +14,16 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class AppSettings internal constructor(private val prefs: SharedPreferences) {
     constructor(context: Context) : this(context.getSharedPreferences("recapito_settings", Context.MODE_PRIVATE))
+
+    private val chosen = MutableStateFlow(Look.byId(prefs.getString(LOOK, null)))
+
+    /** The theme of the app. Light or dark is not part of it: that follows the system. */
+    val look: StateFlow<Look> = chosen
+
+    fun setLook(value: Look) {
+        prefs.edit().putString(LOOK, value.id).apply()
+        chosen.value = value
+    }
 
     private val hideText = MutableStateFlow(prefs.getBoolean(HIDE_TEXT, false))
 
@@ -65,6 +76,7 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
     }
 
     private companion object {
+        const val LOOK = "look"
         const val SILENCE = "silence_alerts"
         const val SILENCE_SEEN = "silence_seen_"
         const val QUIET = "quiet_hours"

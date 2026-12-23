@@ -1,7 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { savedTheme, showTheme } from "./theme";
 import "./styles.css";
+import "./themes.css";
+
+// Before the first render, so the page never shows another theme first.
+showTheme(savedTheme());
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {

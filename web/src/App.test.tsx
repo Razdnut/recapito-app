@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Integration, Message, Sample, Settings } from "./api";
+import { savedTheme } from "./theme";
 
 interface Call {
   method: string;
@@ -34,10 +35,10 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
     if (path === "/api/v1/admin/login") {
       if (body.password !== "correct-horse-battery") return json(401, { error: { code: "invalid_credentials", message: "Username or password is not correct." } });
       loggedIn = true;
-      return json(200, { admin: { username: "admin" }, csrf_token: "csrf-1" });
+      return json(200, { admin: { username: "admin" }, csrf_token: "csrf-1", server_version: "1.2.3" });
     }
     if (!loggedIn) return json(401, { error: { code: "unauthorized", message: "Authentication is required or the credential is not valid." } });
-    if (path === "/api/v1/admin/session") return json(200, { admin: { username: "admin" }, csrf_token: "csrf-1" });
+    if (path === "/api/v1/admin/session") return json(200, { admin: { username: "admin" }, csrf_token: "csrf-1", server_version: "1.2.3" });
     if (path === "/api/v1/admin/integrations" && method === "GET") return json(200, { integrations });
     if (path === "/api/v1/admin/integrations" && method === "POST") {
       const i = mk(body.name, body.protocol, body.topic);
@@ -76,6 +77,8 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
 
 beforeEach(() => {
   window.location.hash = "";
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
 });
 afterEach(() => {
   cleanup();
@@ -261,6 +264,38 @@ describe("phones", () => {
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Confirm revoke Pixel 9" }));
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/v1/admin/devices/dev_1"));
+  });
+});
+
+describe("appearance and version", () => {
+  it("applies a theme at once and keeps it in this browser", async () => {
+    fakeServer({ loggedIn: true });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("link", { name: "Settings" }));
+    expect((screen.getByRole("radio", { name: /^Register/ }) as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole("radio", { name: /^Airmail/ }));
+    expect(document.documentElement.dataset.theme).toBe("airmail");
+    expect(savedTheme()).toBe("airmail");
+  });
+
+  it("falls back to the default when the stored theme is unknown or storage is blocked", () => {
+    localStorage.setItem("recapito.theme", "gone");
+    expect(savedTheme()).toBe("register");
+    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(savedTheme()).toBe("register");
+    get.mockRestore();
+  });
+
+  it("shows the version of the server, also right after signing in", async () => {
+    fakeServer();
+    const user = userEvent.setup();
+    render(<App />);
+    await signIn(user);
+    await user.click(await screen.findByRole("link", { name: "Settings" }));
+    expect(screen.getByRole("region", { name: "Version" }).textContent).toContain("1.2.3");
   });
 });
 

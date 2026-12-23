@@ -115,9 +115,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-interface SessionInfo {
+export interface SessionInfo {
   admin: { username: string };
   csrf_token: string;
+  server_version: string;
 }
 
 export const api = {

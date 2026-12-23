@@ -1,0 +1,84 @@
+/* The themes besides Register, which is the default in styles.css. Each sets the same variables for
+   light and dark; the system setting picks between the two. The Android palettes are in ui/theme/Palettes.kt. */
+
+/* Airmail: cobalt, the striped edge of an airmail envelope, each block and message on its own card. */
+[data-theme="airmail"] {
+  --paper: #e6edf8; --surface: #ffffff; --ink: #14203b; --muted: #4c5a78; --rule: #c3cee2; --strong: #7482a0;
+  --accent: #1d3f94; --on-accent: #ffffff; --quiet: #dbe4f4; --head: #1d3f94; --head-text: #ffffff; --head-soft: #d5e0fa;
+  --head-line: #6f8ad0; --ok: #17633f; --warn: #7a4a00; --warn-bg: #ffecc7; --error: #a91d33; --error-bg: #fbdfe2;
+  --radius: 10px; --title-rule: 0; --title-gap: 0px; --head-rule: 0;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="airmail"] {
+    --paper: #0f1524; --surface: #1a2338; --ink: #e9eefa; --muted: #b1bdd8; --rule: #2f3b58; --strong: #7484a8;
+    --accent: #a5bdff; --on-accent: #101a35; --quiet: #26314d; --head: #182a5e; --head-text: #ffffff; --head-soft: #ccd8f8;
+    --head-line: #5b74b8; --ok: #93dcb1; --warn: #ffcf7d; --warn-bg: #3a2c10; --error: #ffb0b8; --error-bg: #43202a;
+  }
+}
+[data-theme="airmail"] .top { position: relative; padding-bottom: 12px; }
+[data-theme="airmail"] .top::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 7px;
+  background: repeating-linear-gradient(115deg, #d7263d 0 16px, #fff 16px 26px, #3f6fd8 26px 42px, #fff 42px 52px);
+}
+[data-theme="airmail"] .card:not(.highlight),
+[data-theme="airmail"] .layout > div { background: var(--surface); border: 0; border-radius: var(--radius); padding: 14px 16px; }
+[data-theme="airmail"] .messages { border-top: 0; display: grid; gap: 8px; }
+[data-theme="airmail"] .messages li { background: var(--surface); border: 0; border-radius: var(--radius); padding: 12px 14px; }
+[data-theme="airmail"] tbody tr:last-child > * { border-bottom: 0; }
+
+/* Ink: black and white, so the only colour left marks urgent messages and what deletes. */
+[data-theme="ink"] {
+  --paper: #ffffff; --surface: #ffffff; --ink: #0d0d0d; --muted: #5a5a5a; --rule: #dedede; --strong: #858585;
+  --accent: #0d0d0d; --on-accent: #ffffff; --quiet: #f1f1f1; --head: #ffffff; --head-text: #0d0d0d; --head-soft: #5a5a5a;
+  --head-line: #0d0d0d; --ok: #3a3a3a; --warn: #a83800; --warn-bg: #ffe6d6; --error: #b3151e; --error-bg: #fde4e4;
+  --radius: 8px; --title-rule: 1px solid var(--ink); --head-rule: 1px solid var(--head-line);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="ink"] {
+    --paper: #000000; --surface: #121212; --ink: #f5f5f5; --muted: #b0b0b0; --rule: #2c2c2c; --strong: #7a7a7a;
+    --accent: #f5f5f5; --on-accent: #0d0d0d; --quiet: #1f1f1f; --head: #000000; --head-text: #f5f5f5; --head-soft: #b0b0b0;
+    --head-line: #3a3a3a; --ok: #cfcfcf; --warn: #ffa063; --warn-bg: #3a1a05; --error: #ffaaa6; --error-bg: #3f1a19;
+  }
+}
+[data-theme="ink"] .messages li:has(.urgent) {
+  background: var(--warn-bg); border-bottom-color: transparent; border-radius: var(--radius); padding-inline: 12px; margin-inline: -12px;
+}
+[data-theme="ink"] .messages li:has(.urgent) .msg-time { color: var(--warn); font-weight: 700; }
+
+/* Telegraph: yellow form, typewriter letters, dashed lines. */
+[data-theme="telegraph"] {
+  --paper: #f6e7a8; --surface: #fdf4c9; --ink: #1d1a10; --muted: #574f33; --rule: #bfae6c; --strong: #7d7142;
+  --accent: #1d1a10; --on-accent: #fdf4c9; --quiet: #ead98f; --head: #1d1a10; --head-text: #ffe26b; --head-soft: #dccb86;
+  --head-line: #8f8145; --ok: #2c5a22; --warn: #7a3a00; --warn-bg: #ffd592; --error: #96200f; --error-bg: #f8cdb0;
+  --radius: 0; --line: dashed; --title-rule: 2px dashed var(--strong); --head-rule: 2px dashed var(--head-line);
+  --font: var(--mono); --title: 700 25px/1.1 var(--font); --title-spacing: -.03em;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="telegraph"] {
+    --paper: #14120b; --surface: #201d12; --ink: #f4e8b9; --muted: #c4b98c; --rule: #484228; --strong: #8a7f55;
+    --accent: #ffe26b; --on-accent: #1d1a10; --quiet: #2e2a1a; --head: #0b0a06; --head-text: #ffe26b; --head-soft: #dccb86;
+    --head-line: #8f8145; --ok: #b9e6a8; --warn: #ffb35c; --warn-bg: #3d2708; --error: #ffb3a0; --error-bg: #45201a;
+  }
+}
+
+/* Postbox: letterbox red on top, neutral below. Buttons are never red unless they delete. */
+[data-theme="postbox"] {
+  --paper: #ffffff; --surface: #f5f2f0; --ink: #1c1716; --muted: #625855; --rule: #d9d2cf; --strong: #877c78;
+  --accent: #1c1716; --on-accent: #ffffff; --quiet: #efeae8; --head: #b3131b; --head-text: #ffffff; --head-soft: #ffe1df;
+  --head-line: #e79a9d; --ok: #1f6338; --warn: #7a4a00; --warn-bg: #ffeecb; --error: #a3121a; --error-bg: #fbe1e0;
+  --radius: 4px; --title-rule: 4px solid var(--head); --head-rule: 0; --title: 850 34px/1.1 var(--font); --heading: 800;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="postbox"] {
+    --paper: #181312; --surface: #251e1c; --ink: #f7f0ed; --muted: #c6b9b4; --rule: #463b38; --strong: #8f817c;
+    --accent: #f7f0ed; --on-accent: #1c1716; --quiet: #332a27; --head: #7f0f16; --head-text: #ffffff; --head-soft: #ffd9d6;
+    --head-line: #c97f84; --ok: #9fdcb2; --warn: #ffcf7d; --warn-bg: #3b2a10; --error: #ffb3ac; --error-bg: #4a1f1d;
+  }
+}
+
+/* The theme picker on the Settings page. A swatch carries its own data-theme, so it shows that theme's colours. */
+.themes { display: grid; gap: 6px; }
+.themes label.radio { min-height: 44px; gap: 10px; }
+.swatch { flex: none; width: 46px; height: 32px; overflow: hidden; border: 1px solid var(--strong); border-radius: min(var(--radius), 6px); background: var(--paper); }
+.swatch::before { content: ""; display: block; height: 12px; background: var(--head); border-bottom: 1px solid var(--head-line); }
+.swatch::after { content: ""; display: block; width: 20px; height: 5px; margin: 6px; background: var(--accent); }

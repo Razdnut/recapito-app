@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.recapito.app.BuildConfig
 import dev.recapito.app.RecapitoApp
 import dev.recapito.app.data.SourceCount
 import dev.recapito.app.diagnostics.BatteryDiagnosis
@@ -50,6 +51,7 @@ import dev.recapito.app.net.LinkPolicy
 import dev.recapito.app.notify.Notifications
 import dev.recapito.app.sync.ConnectionState
 import dev.recapito.app.ui.components.*
+import dev.recapito.app.ui.theme.Look
 import dev.recapito.app.ui.theme.Recapito
 import dev.recapito.app.ui.theme.Spacing
 import dev.recapito.app.ui.theme.monoStyle
@@ -283,6 +285,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val version by app.store.version.collectAsState()
     val hide by app.settings.hideNotificationText.collectAsState()
     val unpairFailure by app.unpairFailure.collectAsState()
+    val look by app.settings.look.collectAsState()
     val muted by app.settings.mutedSources.collectAsState()
     val quiet by app.settings.quietHours.collectAsState()
     val silenceAlerts by app.settings.silenceAlerts.collectAsState()
@@ -341,6 +344,11 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                 }
             }
 
+            SectionTitle("Theme")
+            for (l in Look.entries) LookRow(l, l == look, { app.settings.setLook(l) }, Modifier.testTag("theme_${l.id}"))
+            Text("Light or dark follows the phone's setting.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.s))
+
             SectionTitle("Battery")
             Column(Modifier.testTag("battery_findings")) {
                 for (f in findings) {
@@ -380,6 +388,9 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                     }
                 }
             }
+
+            SectionTitle("About")
+            LabelValueRow("App version", BuildConfig.VERSION_NAME, mono = true, modifier = Modifier.testTag("app_version"))
 
             Spacer(Modifier.height(Spacing.xl))
             unpairFailure?.let { NoticeBlock(it, NoticeTone.Danger, textModifier = Modifier.testTag("unpair_error")) }

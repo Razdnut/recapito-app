@@ -1,14 +1,17 @@
-/* Registro di ricezione: warm paper, pine header, ruled rows. Theme follows the system setting only. */
-:root {
+/* Registro di ricezione: warm paper, pine header, ruled rows. This is the default theme, Register; the others
+   are in themes.css. Light or dark always follows the system setting. */
+:root, [data-theme="register"] {
   color-scheme: light dark;
   --paper: #f5f0e5; --surface: #fffaf0; --ink: #192820; --muted: #4e5e52; --rule: #a8aca0; --strong: #747e70;
   --accent: #185743; --on-accent: #fffaf0; --quiet: #e8e9dc;
   --head: #18372c; --head-text: #fffaf0; --head-soft: #d3e2d5; --head-line: #648477;
   --ok: #1d614b; --warn: #735019; --warn-bg: #f2e5c7; --error: #8a3528; --error-bg: #f5dfd8;
-  --mono: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace;
+  --mono: ui-monospace, "Cascadia Mono", "Liberation Mono", monospace; --font: system-ui, sans-serif;
+  --radius: 2px; --line: solid; --head-rule: 3px double var(--head-line);
+  --title: 700 29px/1.1 var(--font); --title-spacing: -.045em; --title-gap: 15px; --title-rule: 3px double var(--strong); --heading: 680;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root, [data-theme="register"] {
     --paper: #171f1b; --surface: #202b24; --ink: #edf0e7; --muted: #bac5b9; --rule: #49574d; --strong: #78887c;
     --accent: #a9dbbc; --on-accent: #192820; --quiet: #2b3a31;
     --head: #0f1914; --head-text: #edf0e7; --head-soft: #d0ddcf; --head-line: #657d6d;
@@ -16,21 +19,21 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 var(--font); }
 main { max-width: 64rem; margin: 0 auto; padding: 21px 22px 24px; }
 main.narrow { max-width: 26rem; padding-top: 3rem; }
 .center { text-align: center; padding: 3rem; }
 a { color: var(--accent); text-underline-offset: 3px; }
-h1 { font: 700 29px/1.1 system-ui, sans-serif; letter-spacing: -.045em; margin: 0 0 16px; padding-bottom: 15px; border-bottom: 3px double var(--strong); }
-h2 { font: 680 16px/1.3 system-ui, sans-serif; margin: 0 0 7px; }
-h3 { font: 680 14px/1.3 system-ui, sans-serif; margin: 12px 0 4px; }
+h1 { font: var(--title); letter-spacing: var(--title-spacing); margin: 0 0 16px; padding-bottom: var(--title-gap); border-bottom: var(--title-rule); }
+h2 { font: var(--heading) 16px/1.3 var(--font); margin: 0 0 7px; }
+h3 { font: var(--heading) 14px/1.3 var(--font); margin: 12px 0 4px; }
 p { margin: 0 0 8px; }
 code, pre, time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 code { font-size: 12px; overflow-wrap: anywhere; }
 .muted { color: var(--muted); font-weight: 400; }
 main.narrow h1 { font: 700 26px/1 Georgia, serif; letter-spacing: -.048em; border-bottom: 0; padding-bottom: 0; }
 
-.top { display: flex; gap: 0 24px; align-items: center; padding: 0 22px; background: var(--head); color: var(--head-text); border-bottom: 3px double var(--head-line); flex-wrap: wrap; }
+.top { display: flex; gap: 0 24px; align-items: center; padding: 0 22px; background: var(--head); color: var(--head-text); border-bottom: var(--head-rule); flex-wrap: wrap; }
 .top strong { font: 700 26px/1 Georgia, serif; letter-spacing: -.048em; padding-block: 14px; }
 .top nav { display: flex; gap: 17px; flex: 1; align-self: stretch; }
 .top nav a { color: var(--head-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 42px; border-block: 3px solid transparent; }
@@ -49,9 +52,9 @@ label.radio { display: flex; gap: 7px; align-items: center; font-weight: 550; mi
 label.radio input { accent-color: var(--accent); margin: 0; flex: none; width: 15px; height: 15px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend { padding: 0; color: var(--muted); font-weight: 650; font-size: 12px; }
-input:not([type="radio"]), select { font: inherit; font-weight: 450; min-height: 34px; padding: 5px 8px; border: 1px solid var(--strong); border-radius: 2px; background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
+input:not([type="radio"]), select { font: inherit; font-weight: 450; min-height: 34px; padding: 5px 8px; border: 1px solid var(--strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); width: 100%; min-width: 0; }
 input::placeholder { color: var(--muted); opacity: 1; }
-button { font: 650 13px/1.25 system-ui, sans-serif; min-height: 34px; padding: 7px 10px; border-radius: 2px; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; max-width: 100%; }
+button { font: 650 13px/1.25 var(--font); min-height: 34px; padding: 7px 10px; border-radius: var(--radius); border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); cursor: pointer; max-width: 100%; }
 button:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; }
 button.secondary { background: transparent; color: var(--ink); border-color: var(--strong); }
 button.danger { background: transparent; color: var(--error); border-color: var(--error); }
@@ -73,7 +76,7 @@ button:disabled { cursor: default; }
 }
 
 table { width: 100%; table-layout: auto; border-collapse: collapse; text-align: start; }
-th, td { text-align: start; padding: 7px 5px 7px 0; border: 0; border-bottom: 1px solid var(--rule); vertical-align: middle; overflow-wrap: anywhere; }
+th, td { text-align: start; padding: 7px 5px 7px 0; border: 0; border-bottom: 1px var(--line) var(--rule); vertical-align: middle; overflow-wrap: anywhere; }
 th { font-size: 12px; font-weight: 650; color: var(--muted); border-bottom-color: var(--strong); }
 td { height: 42px; }
 th:last-child, td:last-child { padding-inline-end: 0; }
@@ -84,7 +87,7 @@ th:last-child, td:last-child { padding-inline-end: 0; }
 .codeblock-head { display: flex; justify-content: space-between; align-items: center; font-weight: 650; margin-bottom: 4px; gap: 6px; flex-wrap: wrap; }
 
 .messages { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--strong); }
-.messages li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.messages li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: 12px; padding: 8px 0; border-bottom: 1px var(--line) var(--rule); }
 .msg-time { font: 12px/1.35 var(--mono); color: var(--muted); }
 .msg-body > * { margin: 0; }
 .msg-body p { margin-top: 2px; }
