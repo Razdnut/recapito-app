@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 )
 
 // Discord webhook limits, so a sender sees the same refusals it would from Discord.
@@ -317,9 +318,14 @@ func discordMessage(p discordPayload) (msg model.Message, problems []string, emp
 	if strings.TrimSpace(text) == "" && strings.TrimSpace(firstTitle) == "" {
 		return model.Message{}, nil, true
 	}
+	styled := richtext.Discord(text)
+	if strings.TrimSpace(firstTitle) != "" {
+		title = richtext.Discord(title).Plain // the title is bold already
+	}
 	msg = model.Message{
 		Title:    title,
-		Text:     text,
+		Text:     styled.Plain,
+		Styles:   styled.Styles,
 		Priority: model.WebhookDefaultPriority(),
 		Metadata: model.Metadata{Embeds: embeds, ClickURL: firstURL, FallbackNotices: notices},
 	}

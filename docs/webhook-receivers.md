@@ -21,7 +21,7 @@ Content types: `application/json`, or `multipart/form-data` with a `payload_json
 
 | Field | Handling |
 |---|---|
-| `content` | Message text, up to 2,000 characters (`400` above). |
+| `content` | Message text, up to 2,000 characters (`400` above). Discord's marks are shown as [styles](message-model.md#styles). |
 | `embeds` | Up to 10. `title`, `description`, `url` (http/https only), `color`, `fields` (up to 25, with `inline`) are stored; Discord's own length limits apply. Without `content`, the text is built from each embed's description and `name: value` field lines. |
 | `username` | Used as the title when no embed has one; also kept in `metadata.extras`. |
 | `avatar_url` | Kept as `metadata.icon_url` when http/https; never fetched. |
@@ -43,7 +43,8 @@ Content types: `application/json`, or `application/x-www-form-urlencoded` with t
 | `blocks` (up to 50), and `blocks` inside an attachment | `header` becomes the title. `section` (text and fields), `context` and `divider` are the supported subset. Any other block type is shown as the text it carries (its text, fields, elements, `alt_text`), or `[unsupported block: type]`, and is listed in `metadata.fallback_notices`. |
 | `text` | Slack's notification fallback. It is the body when nothing else is readable and otherwise the title when there is no header block. |
 | `attachments` (legacy, up to 100) | `pretext`, `title`, `text` and `fields` become readable lines; `fallback` is used when nothing else is present. Colors, footers, images and links are not shown. |
-| `channel`, `username`, `icon_emoji`, `thread_ts`, `mrkdwn` | Ignored. Text is stored as typed, including Slack's `*bold*` and `<url|label>` markup, and is always shown as plain text. |
+| `channel`, `username`, `icon_emoji`, `thread_ts` | Ignored. |
+| Marks such as `*bold*` and `<url\|label>` | Shown as [styles](message-model.md#styles). `"mrkdwn": false` leaves `text` as it is. |
 
 Answers are plain text: `200 ok`, or one of `invalid_payload` (`400`, also invalid JSON, too many blocks, text over 32,768 characters), `no_text` (`400`), `payload_too_large` (`413`), `invalid_token` (`403`), `action_prohibited` (`403`), `rate_limited` (`429` with `Retry-After`), `service_unavailable` (`503`, nothing stored).
 
@@ -93,7 +94,7 @@ The title is the group's summary or alert name, the text its description, the pr
 | `body` | Message text. A `text/plain`, `text/markdown` or `text/html` request is all body. |
 | `title` | Title. Also `X-Apprise-Title` or `?title=`. |
 | `type` | `info` and `success` default priority, `warning` high, `failure` urgent. Also `X-Apprise-Type` or `?type=`. |
-| `format` | Markdown and HTML are shown as they are written, with a notice. |
+| `format` | `markdown` and `html` are shown as [styles](message-model.md#styles). |
 | `urls` | Not used and not stored: Recapito does not forward messages. |
 | `tag` | Ignored. |
 | Attachments and files | Not stored; the message names them in a notice. |
@@ -111,7 +112,7 @@ A stored message answers `200` with `{"error": null, "id": "…"}`. Errors are `
 | `getMe` | Answers with the integration's name, for tools that check the token. |
 | any other | `404`. In particular there is no `getUpdates`, so a tool cannot look up a chat ID: type any number. |
 
-With `parse_mode` `HTML`, tags are removed, entities are decoded and the first link becomes the message's link. With `MarkdownV2` or `Markdown`, escaping backslashes are removed and the other marks stay as written. `disable_notification` gives low priority. `reply_markup` buttons are not shown. Errors use the Bot API's `{"ok": false, "error_code": …, "description": …}`.
+With `parse_mode` `HTML`, `MarkdownV2` or `Markdown`, the text is shown with its [styles](message-model.md#styles); in HTML the first link becomes the message's link. `disable_notification` gives low priority. `reply_markup` buttons are not shown. Errors use the Bot API's `{"ok": false, "error_code": …, "description": …}`.
 
 ## Retries
 

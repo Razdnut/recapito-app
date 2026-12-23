@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.recapito.app.RecapitoApp
@@ -235,9 +236,9 @@ fun DetailScreen(app: RecapitoApp, id: String, onBack: () -> Unit) {
 @Composable
 private fun MessageDetail(app: RecapitoApp, ctx: Context, m: Message, onBack: () -> Unit) {
     ScreenTitle(m.title.ifBlank { m.sourceName.ifBlank { "Message" } })
-    // Text is plain: sender content is never interpreted as markup or as links.
+    // Text is plain with fixed styles from the server: sender content is never interpreted as markup or as links.
     if (m.text.isNotBlank()) SelectionContainer {
-        Text(m.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Spacing.s).testTag("detail_text"))
+        Text(highlighted(m.text, "", Color.Transparent, m.styles), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Spacing.s).testTag("detail_text"))
     }
     Spacer(Modifier.height(Spacing.s))
     Column(Modifier.fillMaxWidth().testTag("detail_fields")) {

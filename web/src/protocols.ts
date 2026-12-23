@@ -28,7 +28,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "Tags / X-Tags / Ta", note: "Comma-separated tags." },
       { name: "Click / X-Click", note: "A link, shown as text." },
     ],
-    unsupported: "The message always arrives. Attachments are not stored, a delayed message is delivered at once, and email, call and action buttons are not carried out; each message lists what was not applied. Markdown is kept as plain text and the icon is not kept.",
+    unsupported: "The message always arrives. Attachments are not stored, a delayed message is delivered at once, and email, call and action buttons are not carried out; each message lists what was not applied. Markdown is shown when the sender turns it on; the icon is not kept.",
     needsTopic: true,
   },
   {
@@ -42,7 +42,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title", note: "Notification title." },
       { name: "priority", note: "0 to 10; the original value is kept and mapped to five levels." },
     ],
-    unsupported: "extras and files are not stored; the message lists what was not applied. A priority outside 0 to 10 counts as the nearest end. Gotify's own management API is not supported.",
+    unsupported: "extras other than Markdown and files are not stored; the message lists what was not applied. A priority outside 0 to 10 counts as the nearest end. Gotify's own management API is not supported.",
     needsTopic: false,
   },
   {
@@ -97,7 +97,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title", note: "Notification title." },
       { name: "type", note: "info, success, warning or failure." },
     ],
-    unsupported: "Messages are kept here, not forwarded to other services. Attachments are not stored and formatting is not applied; the message lists what was not applied.",
+    unsupported: "Messages are kept here, not forwarded to other services. Attachments are not stored; the message lists what was not applied.",
     needsTopic: false,
   },
   {

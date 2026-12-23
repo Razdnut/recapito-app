@@ -132,6 +132,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
           "received_at": "2026-12-21T08:31:00Z",
           "title": "Monitor down",
           "text": "API health check returned 502.",
+          "styles": [{"style": "bold", "start": 0, "end": 3}],
           "priority": {
             "original": {"scale": "ntfy", "value": 4},
             "mapped": "high",

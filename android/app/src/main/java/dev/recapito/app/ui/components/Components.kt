@@ -257,7 +257,7 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(highlighted(title, highlight, mark), style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (bold) FontWeight.Bold else if (m.priority == MappedPriority.LOW || muted) FontWeight.Normal else FontWeight.Medium),
                         color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (m.text.isNotBlank()) Text(highlighted(m.text, highlight, mark), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (m.text.isNotBlank()) Text(highlighted(m.text, highlight, mark, m.styles), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (meta.isNotEmpty()) Text(highlighted(meta, highlight, mark), style = MaterialTheme.typography.bodySmall,
                         color = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -17,6 +17,7 @@ Defined in `server/internal/model/message.go`:
 | `received_at` | RFC3339 UTC | Yes | Server timestamp when the message was accepted. |
 | `title` | `string` | Optional | Plain text title. Never rendered as HTML. |
 | `text` | `string` | Conditional | Plain text body. Never rendered as HTML. At least one of `title`, `text`, or `metadata.embeds` must be non-empty. |
+| `styles` | `{style, start, end}[]` | Optional | Parts of `text` its sender styled: `bold`, `italic`, `underline`, `strike` or `code`, from `start` up to `end` in UTF-16 code units. At most 200. See [Styles](#styles). |
 | `priority.original.scale` | `string` | Yes | Native priority scale: `ntfy`, `gotify`, or `none`. |
 | `priority.original.value` | `int` | When scale != `none` | Native numeric priority value preserved verbatim. |
 | `priority.original.raw` | `string` | Optional | Original string alias when supplied (for example, `urgent` or `max` in ntfy). |
@@ -37,6 +38,21 @@ Defined in `server/internal/model/message.go`:
 - The admin webapp and Android app must never render them as HTML.
 - Links and remote images are never fetched automatically; they require explicit user interaction.
 - Inbound HTTP action buttons (such as ntfy `Actions`) are rejected or disabled in v1.
+
+### Styles
+
+The server reads the sender's marks, removes them from `text` and lists what they covered in `styles`. Clients never parse marks: they apply five fixed styles to ranges of plain text, so a message cannot add an element, a link or a script. A client ignores a style it does not know and a range that does not fit the text.
+
+| Source | Marks read |
+|---|---|
+| Slack | `*bold*`, `**bold**`, `_italic_`, `~strike~`, `` `code` ``, code blocks, `<address\|label>`, mentions, and `&amp;` `&lt;` `&gt;`. A `plain_text` object has no marks. |
+| Discord | `**bold**`, `*italic*`, `_italic_`, `__underline__`, `~~strike~~`, code, `# headings` (as bold), `[label](address)`, backslash escapes. |
+| ntfy with `Markdown`, Gotify with `client::display` `text/markdown`, Apprise `markdown` | As Discord, with `__bold__`. |
+| Telegram | The marks or tags of the request's `parse_mode`. |
+| Apprise `html` | Bold, italic, underline, strike, code, headings; blocks become lines and other tags are dropped. |
+| Generic webhook, shared endpoint, or no format declared | None: the text is shown as it was sent. |
+
+A link's address is written after its label, except the first link of an HTML text, which becomes `metadata.click_url`. Marks inside an address or a word (`snake_case`, `*.log`), marks without a pair, lists, quotes and tables stay as written. Titles lose their marks and get no styles. Messages stored before 0.10.0 keep the marks in their text.
 
 ## Priority conversion table
 

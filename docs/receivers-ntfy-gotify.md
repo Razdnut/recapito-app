@@ -36,7 +36,8 @@ Deviations from ntfy 2.38.4:
 - Options that are noted and not carried out: `Attach`, `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). The notice never repeats an email address or a phone number.
 - `Delay` / `At` / `In`: the message is delivered at once, and the notice holds the time that was requested.
 - An uploaded file (`curl -T`, `Filename`) is read and discarded, up to 25 MiB. Its name goes in a notice, and in the text when the request has no other message. A text file within the body limit is shown as text. A file has to arrive within the server's 30 second read limit.
-- `Icon`, `Markdown` and `Actions` of every kind are accepted. The message text is stored as sent, with Markdown characters unrendered. The icon URL and the action labels and URLs are discarded, and a notice such as "ntfy icon, markdown, view actions were received and not applied" names only what was sent. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
+- `Markdown` turns the text's marks into [styles](message-model.md#styles). Without it the text is stored as sent.
+- `Icon` and `Actions` of every kind are accepted. The icon URL and the action labels and URLs are discarded, and a notice such as "ntfy icon, view actions were received and not applied" names only what was sent. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
 - An empty body with no title is `400`; ntfy stores the text `triggered`.
 - `since` accepts `all`, `latest`, `none`, a duration (`10m`, `2h`, `1d`), a Unix timestamp, or a message id. An id that is no longer stored returns everything retained. Without `poll=1` the default is `none`; with it, `all`.
 - `/sse`, `/raw` and `/ws` do not exist. Message ids are opaque strings (`msg_…`), not 12 characters.
@@ -58,7 +59,7 @@ Deviations from Gotify 3.2.0:
 
 - Priority outside 0-10 is treated as the nearest end of the scale, with a notice; the answer repeats the value sent, as Gotify does. Priorities are mapped to five levels and marked lossy, with the original value kept.
 - A message without a title is stored with the integration's name as title, as Gotify clients show the application name.
-- `extras` are accepted and not applied; the stored message carries a fallback notice saying so.
+- The extra `client::display` with `contentType` `text/markdown` turns the text's marks into [styles](message-model.md#styles). Other `extras` are accepted and not applied; the stored message carries a fallback notice saying so.
 - No `/application`, `/client`, `/stream` or other Gotify API endpoints. `GET` and `PUT /message` are not Gotify's answers: they do not return Gotify's `401` and `404`.
 - A request body of another content type than JSON, form or multipart gets `415`; Gotify answers `400` for the missing message.
 - A body over the limit gets `413`; Gotify 3.2.0 accepted a 100 000-byte message.

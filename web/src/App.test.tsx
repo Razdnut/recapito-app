@@ -193,6 +193,31 @@ describe("history", () => {
     expect(Array.from(document.querySelectorAll("a")).some((a) => a.getAttribute("href")?.startsWith("javascript:"))).toBe(false);
   });
 
+  it("shows the sender's styles, and only the known ones", async () => {
+    const m: Message = {
+      id: "msg_1", cursor: 1, received_at: "2026-12-21T08:31:00Z",
+      source: { integration_id: "int_1", protocol: "slack", name: "Komodo" },
+      text: "🟢 vencloud is <b>up</b>",
+      styles: [
+        { style: "bold", start: 3, end: 11 },
+        { style: "italic", start: 7, end: 11 },
+        { style: "script", start: 0, end: 5 },
+        { style: "constructor", start: 0, end: 5 },
+        { style: "bold", start: 5, end: 999 },
+      ],
+      priority: { mapped: "default" },
+    };
+    fakeServer({ loggedIn: true, messages: [m] });
+    const user = userEvent.setup();
+    render(<App />);
+    await createNtfy(user);
+    const text = await screen.findByText(/is <b>up<\/b>/);
+    expect(text.textContent).toBe(m.text);
+    expect(Array.from(text.querySelectorAll("strong")).map((e) => e.textContent)).toEqual(["venc", "loud"]);
+    expect(text.querySelector("em")?.textContent).toBe("loud");
+    expect(text.querySelectorAll("*").length).toBe(3);
+  });
+
   it("lists what the server could not apply, as text", async () => {
     const m: Message = {
       id: "msg_1", cursor: 1, received_at: "2026-12-21T08:31:00Z",

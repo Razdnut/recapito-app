@@ -17,6 +17,7 @@ import (
 
 	"recapito/server/internal/limit"
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 	"recapito/server/internal/secret"
 	"recapito/server/internal/store"
 )
@@ -179,13 +180,10 @@ func ntfyTruthy(v string) bool {
 
 // ntfyReceivedOptions builds the fallback notice for options that were
 // accepted and not applied; it names only what the sender really sent.
-func ntfyReceivedOptions(icon string, markdown bool, actions string) []string {
+func ntfyReceivedOptions(icon, actions string) []string {
 	var got []string
 	if icon != "" {
 		got = append(got, "icon")
-	}
-	if markdown {
-		got = append(got, "markdown")
 	}
 	if actions != "" {
 		got = append(got, actions)
@@ -316,6 +314,7 @@ func ntfyPick(p map[string][]string, notices *[]string, option string, aliases .
 type ntfyInput struct {
 	topic, title, message, priority, click string
 	tags                                   []string
+	markdown                               bool
 	notices                                []string
 }
 
@@ -354,7 +353,7 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	icon := ntfyPick(p, &in.notices, "icon", "icon", "x-icon")
-	md := ntfyPick(p, &in.notices, "markdown", "markdown", "x-markdown", "md")
+	in.markdown = ntfyTruthy(ntfyPick(p, &in.notices, "markdown", "markdown", "x-markdown", "md"))
 	acts := ntfyPick(p, &in.notices, "actions", "actions", "x-actions", "action")
 	in.title = ntfyPick(p, &in.notices, "title", "title", "x-title", "t")
 	in.priority = ntfyPick(p, &in.notices, "priority", "priority", "x-priority", "prio", "p")
@@ -362,7 +361,7 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 	in.click = ntfyPick(p, &in.notices, "click", "click", "x-click")
 	in.message = ntfyPick(p, &in.notices, "message", "message", "x-message", "m")
 	fileName := ntfyPick(p, &in.notices, "filename", "filename", "x-filename", "file", "f")
-	in.notices = append(in.notices, ntfyReceivedOptions(icon, ntfyTruthy(md), ntfyActionsWord(nil, acts))...)
+	in.notices = append(in.notices, ntfyReceivedOptions(icon, ntfyActionsWord(nil, acts))...)
 
 	body, isFile, err := s.ntfyBody(w, r, fileName != "", in.title != "" || in.message != "")
 	if err != nil {
@@ -482,7 +481,7 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 	if v, ok := set("actions"); ok {
 		actions = ntfyActionsWord(v, "")
 	}
-	notices = append(notices, ntfyReceivedOptions(icon, markdown, actions)...)
+	notices = append(notices, ntfyReceivedOptions(icon, actions)...)
 	var j struct {
 		Topic    string   `json:"topic"`
 		Message  string   `json:"message"`
@@ -499,7 +498,7 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		s.ntfyDeny(w, r)
 		return
 	}
-	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click, notices: notices}
+	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click, markdown: markdown, notices: notices}
 	if j.Priority != nil {
 		in.priority = strconv.Itoa(*j.Priority)
 	}
@@ -568,10 +567,15 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		ntfyFail(w, http.StatusBadRequest, "message or title is required")
 		return
 	}
+	text := richtext.Plain(in.message)
+	if in.markdown {
+		text = richtext.Markdown(in.message)
+	}
 	msg, err := s.publish(r.Context(), model.Message{
 		Source:   model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolNtfy, Name: integ.Name, Topic: integ.Topic},
 		Title:    title,
-		Text:     in.message,
+		Text:     text.Plain,
+		Styles:   text.Styles,
 		Priority: prio,
 		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click, FallbackNotices: notices},
 	}, tok)
@@ -589,6 +593,7 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		// The message is saved; only the expiry hint is missing.
 		set.RetentionHours = store.DefaultRetentionHours
 	}
+	msg.Text = in.message // the answer repeats what was sent
 	writeJSON(w, http.StatusOK, ntfyWire(msg, set.RetentionHours))
 }
 

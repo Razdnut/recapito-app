@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 	"recapito/server/internal/secret"
 	"recapito/server/internal/store"
 )
@@ -49,7 +50,8 @@ func gotifyAppID(integrationID string) int64 {
 type gotifyInput struct {
 	title, message string
 	priority       int
-	extras         bool
+	markdown       bool
+	extras         bool // others than the Markdown one
 	notices        []string
 }
 
@@ -114,10 +116,15 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 	if in.extras {
 		notices = append(notices, "Gotify extras were received and not applied")
 	}
+	text := richtext.Plain(in.message)
+	if in.markdown {
+		text = richtext.Markdown(in.message)
+	}
 	saved, err := s.publish(r.Context(), model.Message{
 		Source:   model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolGotify, Name: integ.Name},
 		Title:    title,
-		Text:     in.message,
+		Text:     text.Plain,
+		Styles:   text.Styles,
 		Priority: prio,
 		Metadata: model.Metadata{FallbackNotices: notices},
 	}, tok)
@@ -132,7 +139,7 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":       saved.Cursor,
 		"appid":    gotifyAppID(integ.ID),
-		"message":  saved.Text,
+		"message":  in.message,
 		"title":    saved.Title,
 		"priority": in.priority,
 		"date":     saved.ReceivedAt.Format(time.RFC3339Nano),
@@ -164,7 +171,7 @@ func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInpu
 		if p.Priority != nil {
 			in.priority = *p.Priority
 		}
-		in.extras = len(p.Extras) > 0 && string(p.Extras) != "null"
+		in.markdown, in.extras = gotifyExtras(p.Extras)
 	case "application/x-www-form-urlencoded":
 		body, err := s.readBody(w, r)
 		if err != nil {
@@ -190,6 +197,28 @@ func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInpu
 		return in, http.StatusUnsupportedMediaType, "content type must be application/json, application/x-www-form-urlencoded or multipart/form-data"
 	}
 	return in, 0, ""
+}
+
+// gotifyExtras reads the one extra Recapito applies, a Markdown message, and
+// reports whether there are others.
+func gotifyExtras(raw json.RawMessage) (markdown, others bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false, false
+	}
+	var extras map[string]json.RawMessage
+	var display map[string]any
+	if json.Unmarshal(raw, &extras) != nil {
+		return false, true
+	}
+	others = len(extras) > 1
+	if json.Unmarshal(extras["client::display"], &display) != nil {
+		return false, true
+	}
+	markdown = display["contentType"] == "text/markdown"
+	if plain := display["contentType"] == "text/plain"; !markdown && !plain || len(display) > 1 {
+		others = true
+	}
+	return markdown, others
 }
 
 func gotifyFromValues(in gotifyInput, vals map[string][]string) (gotifyInput, int, string) {

@@ -21,7 +21,7 @@ func TestTelegramSendMessage(t *testing.T) {
 		{name: "alertmanager default", path: send, contentType: "application/json",
 			body: `{"chat_id":"1","text":"Alerts Firing:\na &lt; b","parse_mode":"HTML","disable_web_page_preview":"true"}`, text: "Alerts Firing:\na < b", priority: "default"},
 		{name: "html", path: send, contentType: "application/json",
-			body: `{"chat_id":1,"text":"<b>Down</b> <a href=\"https://e.com/x\">log</a> 2<3","parse_mode":"HTML"}`, text: "Down log 2<3", priority: "default", link: "https://e.com/x", notice: "formatting"},
+			body: `{"chat_id":1,"text":"<b>Down</b> <a href=\"https://e.com/x\">log</a> 2<3","parse_mode":"HTML"}`, text: "Down log 2<3", priority: "default", link: "https://e.com/x"},
 		{name: "markdown escapes only", path: send, contentType: "application/json",
 			body: `{"chat_id":1,"text":"v1\\.2 done\\!","parse_mode":"MarkdownV2","disable_notification":true}`, text: "v1.2 done!", priority: "low"},
 		{name: "form with buttons", path: send, contentType: "application/x-www-form-urlencoded",

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 )
 
 const (
@@ -47,6 +48,7 @@ func slackFail(w http.ResponseWriter, status int, kind hookError, _ []string) {
 
 type slackPayload struct {
 	Text   string            `json:"text"`
+	Mrkdwn *bool             `json:"mrkdwn"`
 	Blocks []json.RawMessage `json:"blocks"`
 	Props  struct {
 		Card string `json:"card"`
@@ -119,7 +121,8 @@ var slackKnownBlocks = map[string]bool{"header": true, "section": true, "context
 // otherwise the title when no header block gives one.
 func slackMessage(p slackPayload) model.Message {
 	var title string
-	var parts, notices []string
+	var parts []richtext.Text
+	var notices []string
 	addBlocks := func(blocks []json.RawMessage) {
 		for i, raw := range blocks {
 			var b struct {
@@ -133,7 +136,7 @@ func slackMessage(p slackPayload) model.Message {
 			switch {
 			case b.Type == "header":
 				if title == "" && len(lines) > 0 {
-					title = lines[0]
+					title = lines[0].Plain
 				} else {
 					parts = append(parts, lines...)
 				}
@@ -142,7 +145,7 @@ func slackMessage(p slackPayload) model.Message {
 			default:
 				notices = append(notices, "unsupported slack block type: "+b.Type)
 				if len(lines) == 0 {
-					lines = []string{"[unsupported block: " + b.Type + "]"}
+					lines = []richtext.Text{richtext.Plain("[unsupported block: " + b.Type + "]")}
 				}
 				parts = append(parts, lines...)
 			}
@@ -155,56 +158,60 @@ func slackMessage(p slackPayload) model.Message {
 	}
 	attTitle := ""
 	for _, a := range p.Attachments {
-		var lines []string
+		var lines []richtext.Text
 		if a.Pretext != "" {
-			lines = append(lines, a.Pretext)
+			lines = append(lines, richtext.Slack(a.Pretext))
 		}
 		if a.Title != "" {
 			if attTitle == "" {
-				attTitle = a.Title
+				attTitle = richtext.SlackPlain(a.Title).Plain
 			} else {
-				lines = append(lines, a.Title)
+				lines = append(lines, richtext.SlackPlain(a.Title))
 			}
 		}
 		if a.Text != "" {
-			lines = append(lines, a.Text)
+			lines = append(lines, richtext.Slack(a.Text))
 		}
 		for _, f := range a.Fields {
-			lines = append(lines, strings.TrimSpace(f.Title+": "+f.Value))
+			lines = append(lines, richtext.Slack(strings.TrimSpace(f.Title+": "+f.Value)))
 		}
 		if len(lines) == 0 && a.Title == "" && a.Fallback != "" {
-			lines = append(lines, a.Fallback)
+			lines = append(lines, richtext.SlackPlain(a.Fallback))
 		}
 		parts = append(parts, lines...)
 	}
 	// Mattermost's card is more text, shown beside the post there.
 	card := strings.TrimSpace(p.Props.Card)
-	top := strings.TrimSpace(p.Text)
+	top := richtext.Slack(strings.TrimSpace(p.Text))
+	if p.Mrkdwn != nil && !*p.Mrkdwn {
+		top = richtext.SlackPlain(strings.TrimSpace(p.Text))
+	}
 	switch {
-	case len(parts) == 0 && top != "":
-		parts = []string{top}
-	case top != "" && title == "":
-		title = top
+	case len(parts) == 0 && top.Plain != "":
+		parts = []richtext.Text{top}
+	case top.Plain != "" && title == "":
+		title = top.Plain // a title is bold already
 	}
 	if title == "" {
 		title = attTitle
 	} else if attTitle != "" && attTitle != title {
-		parts = append([]string{attTitle}, parts...)
+		parts = append([]richtext.Text{richtext.Plain(attTitle)}, parts...)
 	}
 	if card != "" {
-		parts = append(parts, card)
+		parts = append(parts, richtext.Slack(card))
 	}
-	m := model.Message{Title: title, Text: strings.Join(parts, "\n"), Priority: model.WebhookDefaultPriority()}
+	if hookRunes(title) > maxTitleRunes {
+		parts = append([]richtext.Text{richtext.Plain(title)}, parts...)
+		title = hookTruncate(title, maxTitleRunes)
+	}
+	body := richtext.Join(parts, "\n")
+	m := model.Message{Title: title, Text: body.Plain, Styles: body.Styles, Priority: model.WebhookDefaultPriority()}
 	// Rocket.Chat and Slack link an attachment's title; the first link opens.
 	for _, a := range p.Attachments {
 		if hookHTTPURL(a.TitleLink) {
 			m.Metadata.ClickURL = a.TitleLink
 			break
 		}
-	}
-	if hookRunes(m.Title) > maxTitleRunes {
-		m.Text = m.Title + "\n" + m.Text
-		m.Title = hookTruncate(m.Title, maxTitleRunes)
 	}
 	if len(notices) > 0 {
 		m.Metadata.FallbackNotices = notices
@@ -214,7 +221,7 @@ func slackMessage(p slackPayload) model.Message {
 
 // slackBlockText collects the readable strings of a block: its text, its
 // fields, its title, and the text of its elements (context items, buttons).
-func slackBlockText(raw json.RawMessage) []string {
+func slackBlockText(raw json.RawMessage) []richtext.Text {
 	var b struct {
 		Text     json.RawMessage   `json:"text"`
 		Title    json.RawMessage   `json:"title"`
@@ -225,9 +232,9 @@ func slackBlockText(raw json.RawMessage) []string {
 	if json.Unmarshal(raw, &b) != nil {
 		return nil
 	}
-	var out []string
+	var out []richtext.Text
 	add := func(r json.RawMessage) {
-		if t := strings.TrimSpace(slackTextObject(r)); t != "" {
+		if t := slackTextObject(r).Trim(); t.Plain != "" {
 			out = append(out, t)
 		}
 	}
@@ -240,30 +247,35 @@ func slackBlockText(raw json.RawMessage) []string {
 		add(e)
 	}
 	if len(out) == 0 && strings.TrimSpace(b.AltText) != "" {
-		out = append(out, strings.TrimSpace(b.AltText))
+		out = append(out, richtext.Plain(strings.TrimSpace(b.AltText)))
 	}
 	return out
 }
 
 // slackTextObject reads a Slack text object ({"type":"mrkdwn","text":"..."}),
-// a bare string, or an element's alt_text. Anything else yields no text.
-func slackTextObject(raw json.RawMessage) string {
+// a bare string, or an element's alt_text. Anything else yields no text. Only
+// an mrkdwn object has marks; a plain_text one is shown as it is.
+func slackTextObject(raw json.RawMessage) richtext.Text {
 	if len(raw) == 0 {
-		return ""
+		return richtext.Text{}
 	}
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
-		return s
+		return richtext.SlackPlain(s)
 	}
 	var o struct {
+		Type    string          `json:"type"`
 		Text    json.RawMessage `json:"text"`
 		AltText string          `json:"alt_text"`
 	}
 	if json.Unmarshal(raw, &o) != nil {
-		return ""
+		return richtext.Text{}
 	}
-	if t := slackTextObject(o.Text); t != "" {
+	if o.Type == "mrkdwn" && json.Unmarshal(o.Text, &s) == nil {
+		return richtext.Slack(s)
+	}
+	if t := slackTextObject(o.Text); t.Plain != "" {
 		return t
 	}
-	return o.AltText
+	return richtext.Plain(o.AltText)
 }

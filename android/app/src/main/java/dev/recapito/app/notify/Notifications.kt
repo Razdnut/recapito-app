@@ -6,9 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.recapito.app.MainActivity
@@ -16,6 +23,7 @@ import dev.recapito.app.R
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
 import dev.recapito.app.model.Repeats
+import dev.recapito.app.model.StyledRange
 import dev.recapito.app.net.LinkPolicy
 import dev.recapito.app.sync.ConnectionState
 import dev.recapito.app.sync.ConnectionStatus
@@ -69,10 +77,10 @@ class Notifications(
             .setSmallIcon(R.drawable.ic_stat_recapito)
                 .setColor(PINE)
             .setContentTitle(if (group == null) title else "$title (×${group.count})")
-            .setContentText(text)
+            .setContentText(if (hidden) text else styled(text, m.styles))
             // Repeats of an ordinary message do not ring again while the first is still showing.
             .setOnlyAlertOnce(group != null && m.priority != MappedPriority.URGENT)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText(m, hidden)))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText(m, hidden).let { if (hidden) it else styled(it, m.styles, it.length - m.text.length) }))
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
             .setContentIntent(openMessage(m.id))
@@ -101,6 +109,24 @@ class Notifications(
             .setSilent(quiet())
             .build()
         manager.notify(silenceId(source.integrationId), n)
+    }
+
+    /** [text] with the sender's bold, italic and so on, moved by [offset] when something precedes it. */
+    private fun styled(text: String, styles: List<StyledRange>, offset: Int = 0): CharSequence {
+        if (styles.isEmpty()) return text
+        val out = SpannableString(text)
+        for (s in styles) {
+            val span = when (s.style) {
+                StyledRange.BOLD -> StyleSpan(Typeface.BOLD)
+                StyledRange.ITALIC -> StyleSpan(Typeface.ITALIC)
+                StyledRange.UNDERLINE -> UnderlineSpan()
+                StyledRange.STRIKE -> StrikethroughSpan()
+                StyledRange.CODE -> TypefaceSpan("monospace")
+                else -> continue
+            }
+            out.setSpan(span, s.start + offset, s.end + offset, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return out
     }
 
     private fun silenceId(integrationId: String) = "silent:$integrationId".hashCode()
