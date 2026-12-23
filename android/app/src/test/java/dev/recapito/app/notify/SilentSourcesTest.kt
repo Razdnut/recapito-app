@@ -30,4 +30,7 @@ class SilentSourcesTest {
         assertEquals(emptyList<String>(), after(daily(0, 1, 2, 3, 4), Duration.ofHours(25)))
         assertEquals(emptyList<String>(), after(daily(0, 9, 20), Duration.ofHours(25)))
     }
+
+    @Test fun theServersOwnMessagesNeverGoQuiet() =
+        assertEquals(emptyList<String>(), after(daily(0, 1, 2, 3, 4, 5).map { it.copy(protocol = "recapito") }, Duration.ofHours(25)))
 }

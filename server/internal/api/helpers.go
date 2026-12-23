@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"recapito/server/internal/hub"
@@ -16,6 +17,7 @@ import (
 // commit order and announcement order identical; otherwise a lower cursor could
 // reach a stream after a higher one and be skipped as already seen.
 func (s *Server) publish(ctx context.Context, m model.Message, credential string) (model.Message, error) {
+	m.Metadata.FallbackNotices = capNotices(m.Metadata.FallbackNotices)
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
 	var saved model.Message
@@ -32,6 +34,28 @@ func (s *Server) publish(ctx context.Context, m model.Message, credential string
 		s.hub.Publish(hub.Event{Kind: "message", Cursor: saved.Cursor, Payload: payload})
 	}
 	return saved, nil
+}
+
+const (
+	maxNotices     = 20
+	maxNoticeRunes = 300
+)
+
+// capNotices bounds what Recapito itself adds to a message. A receiver may note
+// every part it skips, which could make a small request many times larger in storage.
+func capNotices(in []string) []string {
+	if len(in) == 0 {
+		return in
+	}
+	out := make([]string, 0, min(len(in), maxNotices+1))
+	for i, n := range in {
+		if i == maxNotices {
+			out = append(out, fmt.Sprintf("and %d more notices", len(in)-maxNotices))
+			break
+		}
+		out = append(out, hookTruncate(n, maxNoticeRunes))
+	}
+	return out
 }
 
 // internalError answers a failed storage operation. Storage that cannot take

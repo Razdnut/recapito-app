@@ -41,7 +41,7 @@ start_app() { # image
   docker rm -f "$RUN-app" >/dev/null 2>&1 || true
   docker run -d --name "$RUN-app" --network "$NET" --network-alias recapito \
     --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-    -e RECAPITO_PUBLIC_URL="https://localhost:$PORT" -e RECAPITO_TRUST_FORWARDED_FOR=true \
+    -e RECAPITO_PUBLIC_URL="https://localhost:$PORT" -e RECAPITO_TRUST_FORWARDED_FOR=true -e RECAPITO_SECURITY_ALERTS=false \
     -v "$VOL:/data" "$1" >/dev/null
   for _ in $(seq 60); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$RUN-app")" = healthy ] && return 0

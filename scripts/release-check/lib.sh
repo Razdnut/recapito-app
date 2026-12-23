@@ -37,7 +37,7 @@ start_server() {
   rm -f "$WORK"/r.db*
   PORT=$(free_port); BASE=http://127.0.0.1:$PORT
   printf '%s\n' "$ADMIN_PW" | RECAPITO_DB="$WORK/r.db" "$WORK/recapito" set-admin-password admin >/dev/null
-  env RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false "$@" \
+  env RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false RECAPITO_SECURITY_ALERTS=false "$@" \
     "$WORK/recapito" serve >>"$WORK/server.log" 2>&1 &
   SERVER_PID=$!; PIDS+=($SERVER_PID)
   for _ in $(seq 60); do curl -fs "$BASE/healthz" >/dev/null 2>&1 && return 0; sleep 0.2; done
@@ -45,7 +45,7 @@ start_server() {
 }
 # restart_server [VAR=value ...]: same database, same address, new process.
 restart_server() {
-  env RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false "$@" \
+  env RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false RECAPITO_SECURITY_ALERTS=false "$@" \
     "$WORK/recapito" serve >>"$WORK/server.log" 2>&1 &
   SERVER_PID=$!; PIDS+=($SERVER_PID)
   for _ in $(seq 100); do curl -fs "$BASE/healthz" >/dev/null 2>&1 && return 0; sleep 0.2; done

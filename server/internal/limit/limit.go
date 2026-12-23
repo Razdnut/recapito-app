@@ -2,6 +2,7 @@
 package limit
 
 import (
+	"container/list"
 	"net"
 	"sync"
 	"time"
@@ -12,25 +13,31 @@ type Keyed struct {
 	mu      sync.Mutex
 	rate    float64 // tokens per second
 	burst   float64
-	buckets map[string]*bucket
+	buckets map[string]*list.Element // of *bucket
+	recent  *list.List               // most recently used first
 	now     func() time.Time
-	lastGC  time.Time
 }
 
 type bucket struct {
+	key    string
 	tokens float64
 	last   time.Time
 }
 
-// maxBuckets bounds memory when an attacker varies the key; at the cap, new keys share one overflow bucket.
+// maxBuckets bounds memory when an attacker varies the key. At the cap the
+// longest unused key is forgotten: a new key always gets a budget of its own,
+// so filling the table cannot lock out clients seen for the first time.
 const maxBuckets = 10000
+
+// maxIdle is how long an unused bucket is kept.
+const maxIdle = 5 * time.Minute
 
 // NewKeyed allows burst requests at once per key and perMinute sustained.
 func NewKeyed(perMinute, burst int, now func() time.Time) *Keyed {
 	if now == nil {
 		now = time.Now
 	}
-	return &Keyed{rate: float64(perMinute) / 60, burst: float64(burst), buckets: map[string]*bucket{}, now: now}
+	return &Keyed{rate: float64(perMinute) / 60, burst: float64(burst), buckets: map[string]*list.Element{}, recent: list.New(), now: now}
 }
 
 // Allow takes a token for key. When none is left it returns the wait until one is.
@@ -38,29 +45,21 @@ func (k *Keyed) Allow(key string) (ok bool, retryAfter time.Duration) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	now := k.now()
-	if now.Sub(k.lastGC) > time.Minute {
-		for key, b := range k.buckets {
-			if now.Sub(b.last) > 5*time.Minute {
-				delete(k.buckets, key)
-			}
-		}
-		k.lastGC = now
+	for e := k.recent.Back(); e != nil && now.Sub(e.Value.(*bucket).last) > maxIdle; e = k.recent.Back() {
+		k.forget(e)
 	}
-	b, found := k.buckets[key]
-	if !found {
+	e, found := k.buckets[key]
+	if found {
+		k.recent.MoveToFront(e)
+	} else {
 		if len(k.buckets) >= maxBuckets {
-			key = "\x00overflow"
-			b = k.buckets[key]
+			k.forget(k.recent.Back())
 		}
-		if b == nil {
-			b = &bucket{tokens: k.burst, last: now}
-			k.buckets[key] = b
-		}
+		e = k.recent.PushFront(&bucket{key: key, tokens: k.burst, last: now})
+		k.buckets[key] = e
 	}
-	b.tokens += now.Sub(b.last).Seconds() * k.rate
-	if b.tokens > k.burst {
-		b.tokens = k.burst
-	}
+	b := e.Value.(*bucket)
+	b.tokens = min(b.tokens+now.Sub(b.last).Seconds()*k.rate, k.burst)
 	b.last = now
 	if b.tokens >= 1 {
 		b.tokens--
@@ -71,6 +70,11 @@ func (k *Keyed) Allow(key string) (ok bool, retryAfter time.Duration) {
 		wait = time.Second
 	}
 	return false, wait
+}
+
+func (k *Keyed) forget(e *list.Element) {
+	delete(k.buckets, e.Value.(*bucket).key)
+	k.recent.Remove(e)
 }
 
 // Gate limits concurrent holders, globally and per key.

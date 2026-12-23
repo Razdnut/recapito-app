@@ -113,7 +113,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
     - `before_cursor` (optional `int64`): return messages with `cursor < before_cursor`, ordered descending by `cursor` (for history scrolling). Mutually exclusive with `after_cursor`.
     - `limit` (optional `int`, default `50`, max `200`).
     - `integration_id` (optional `string`): filter by source integration.
-    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, `slack`, `webhook`, `apprise`, or `telegram`.
+    - `protocol` (optional `string`): filter by `ntfy`, `gotify`, `discord`, `slack`, `webhook`, `apprise`, `telegram`, or `recapito` (messages from the server itself).
     - `min_priority` (optional `string`): filter by mapped priority (`min`, `low`, `default`, `high`, `urgent`).
     - `q` (optional `string`): plain-text substring search over `title` and `text`.
   - Response `200 OK`:
@@ -150,7 +150,7 @@ The protocol receivers use the same storage path. See [server core](server-core.
       "oldest_available_cursor": 10
     }
     ```
-  - **Cursor gap semantics**: If `after_cursor > 0` and `after_cursor < oldest_available_cursor - 1` (because older messages expired under the retention window or space limit), the server sets `"gap_detected": true` so the client can surface that older notifications expired before catch-up.
+  - **Cursor gap semantics**: If `after_cursor > 0` and `after_cursor < oldest_available_cursor - 1` (because older messages expired under the retention window or space limit), the server sets `"gap_detected": true` so the client can surface that older notifications expired before catch-up. The space limit can also remove a message from between others that stay, when one integration fills the space; `gap_detected` is then `true` for any `after_cursor` before the last message removed that way, even if `oldest_available_cursor` is older.
 
 ### 5.4 Real-time event stream
 

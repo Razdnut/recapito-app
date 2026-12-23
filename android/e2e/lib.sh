@@ -23,7 +23,7 @@ port_in_use() { python3 -c 'import socket,sys;s=socket.socket();sys.exit(0 if s.
 
 start_server() {
   port_in_use "$PORT" && { echo "port $PORT is already in use" >&2; return 1; }
-  RECAPITO_HEARTBEAT_SECONDS="${HEARTBEAT:-25}" RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false \
+  RECAPITO_HEARTBEAT_SECONDS="${HEARTBEAT:-25}" RECAPITO_DB="$WORK/r.db" RECAPITO_ADDR=127.0.0.1:$PORT RECAPITO_SECURE_COOKIES=false RECAPITO_SECURITY_ALERTS=false \
     RECAPITO_PUBLIC_URL="http://10.0.2.2:$PORT" "$SERVER_BIN" serve >>"$WORK/server.log" 2>&1 &
   SERVER_PID=$!
   for _ in $(seq 1 50); do

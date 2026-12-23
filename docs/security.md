@@ -20,6 +20,20 @@ Source and device credentials are returned only when issued, not in list APIs. A
 
 The admin cookie is `HttpOnly` and `SameSite=Lax`. The server stores hashes of credentials and of the admin password; it does not encrypt message history. Received message text is displayed as text in the admin UI and is not executed. You still control which tools may send messages and what sensitive content they include.
 
+## Know when someone tries to get in
+
+Recapito sends the paired phones a message when someone signs in to the admin web app, when a phone is paired, and when 20 attempts with a wrong password or key arrive within 10 minutes. That last message comes at most once every 6 hours. Set `RECAPITO_SECURITY_ALERTS=false` to turn all three off. A sender that still uses an old key also counts as failed attempts.
+
+If a sign-in or a phone is not yours, revoke the phone on the **Phones** page and reset the password with `set-admin-password`, which ends every session.
+
+The [server log](server-core.md#logs) has one line per event, with the client's address. A tool that blocks addresses, such as fail2ban, can match the failures:
+
+```
+failregex = msg=security event=(?:login_failed|login_throttled|credential_rejected|credential_throttled) ip=<HOST>
+```
+
+Behind a reverse proxy, block on the machine that receives the connections, which is the proxy's: Recapito's own host only sees the proxy connect. Never block the proxy's address.
+
 ## Treat backups as sensitive
 
 Snapshots contain message content, settings, and credential hashes. Restrict local file access, encrypt off-host copies using your backup tooling, and test restoration in isolation. After restoring old state, review integrations, sessions, and devices: credentials valid at snapshot time may become valid again. See [backup and recovery](backup.md).

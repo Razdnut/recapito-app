@@ -17,12 +17,14 @@ const (
 	ProtocolWebhook  Protocol = "webhook"
 	ProtocolApprise  Protocol = "apprise"
 	ProtocolTelegram Protocol = "telegram"
+	// ProtocolRecapito marks messages the server writes itself, such as security alerts.
+	ProtocolRecapito Protocol = "recapito"
 )
 
 // Valid reports whether p is one of the supported inbound protocols.
 func (p Protocol) Valid() bool {
 	switch p {
-	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack, ProtocolWebhook, ProtocolApprise, ProtocolTelegram:
+	case ProtocolNtfy, ProtocolGotify, ProtocolDiscord, ProtocolSlack, ProtocolWebhook, ProtocolApprise, ProtocolTelegram, ProtocolRecapito:
 		return true
 	default:
 		return false

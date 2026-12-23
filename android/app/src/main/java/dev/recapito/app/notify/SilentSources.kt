@@ -11,10 +11,11 @@ data class SilentSource(val integrationId: String, val name: String, val lastRec
 /**
  * "Almost every day" is six of the seven days ending with its last message, so a source that skips
  * weekends does not raise an alarm every Saturday. A source quiet for more than a week is taken to
- * be retired rather than broken.
+ * be retired rather than broken. The server's own messages are left out: it has nothing to say on
+ * most days, and that is good news.
  */
 fun silentSources(messages: List<Message>, now: Instant, zone: ZoneId): List<SilentSource> =
-    messages.groupBy { it.integrationId }.mapNotNull { (id, own) ->
+    messages.filter { it.protocol != "recapito" }.groupBy { it.integrationId }.mapNotNull { (id, own) ->
         val timed = own.mapNotNull { m -> runCatching { Instant.parse(m.receivedAt) to m }.getOrNull() }
         val (last, latest) = timed.maxByOrNull { it.first } ?: return@mapNotNull null
         val quiet = Duration.between(last, now)

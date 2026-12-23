@@ -88,7 +88,8 @@ func (s *Server) handleSlack(w http.ResponseWriter, r *http.Request) {
 		body = []byte(form.Get("payload"))
 	}
 	var p slackPayload
-	if err := json.Unmarshal(body, &p); err != nil || len(p.Blocks) > slackMaxBlocks || len(p.Attachments) > slackMaxAttachments {
+	// Text objects are read level by level, so the cost grows with the depth.
+	if err := json.Unmarshal(body, &p); err != nil || jsonTooDeep(string(body)) || len(p.Blocks) > slackMaxBlocks || len(p.Attachments) > slackMaxAttachments {
 		slackFail(w, http.StatusBadRequest, errBadBody, nil)
 		return
 	}

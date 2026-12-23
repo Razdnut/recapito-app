@@ -66,6 +66,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	str("RECAPITO_PUBLIC_URL", &c.API.PublicURL)
 	boolean("RECAPITO_SECURE_COOKIES", &c.API.SecureCookies)
 	boolean("RECAPITO_TRUST_FORWARDED_FOR", &c.API.TrustForwardedFor)
+	boolean("RECAPITO_SECURITY_ALERTS", &c.API.SecurityAlerts)
 	if v := getenv("RECAPITO_TRUSTED_PROXIES"); v != "" {
 		p, err := api.ParseTrustedProxies(v)
 		if err != nil {

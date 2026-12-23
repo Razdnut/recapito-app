@@ -197,6 +197,7 @@ fun formatProtocol(p: String) = when (p) {
     "webhook" -> "Webhook"
     "apprise" -> "Apprise"
     "telegram" -> "Telegram"
+    "recapito" -> "Recapito"
     "" -> "Unknown"
     else -> p
 }

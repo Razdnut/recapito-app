@@ -56,7 +56,7 @@ type gotifyInput struct {
 func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 	tok := gotifyToken(r)
 	deny := func() {
-		if ok, wait := s.authFail.Allow(s.clientIP(r)); !ok {
+		if ok, wait := s.checkFailed(r, tok != ""); !ok {
 			receiverRateLimited(w, wait, gotifyFail)
 			return
 		}

@@ -263,7 +263,7 @@ func (s *Server) ntfyAuth(w http.ResponseWriter, r *http.Request) (store.Integra
 }
 
 func (s *Server) ntfyDeny(w http.ResponseWriter, r *http.Request) {
-	if ok, wait := s.authFail.Allow(s.clientIP(r)); !ok {
+	if ok, wait := s.checkFailed(r, ntfyCredential(r) != ""); !ok {
 		receiverRateLimited(w, wait, ntfyFail)
 		return
 	}

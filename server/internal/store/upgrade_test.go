@@ -24,6 +24,7 @@ func TestUpgradeFromSchema1(t *testing.T) {
 		string(first),
 		"CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)",
 		"INSERT INTO schema_migrations VALUES (1,'0001_init.sql',1)",
+		"INSERT INTO messages VALUES (1,'msg_old','int_old','ntfy',1,3,'t','x','{}',42)",
 		"INSERT INTO integrations VALUES ('int_old','Kuma','ntfy','alerts',1,'hash','ab12','write',5,6,7)",
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
@@ -50,6 +51,10 @@ func TestUpgradeFromSchema1(t *testing.T) {
 	var hash string
 	if err := st.db.QueryRow("SELECT credential_hash FROM integrations WHERE id = 'int_old'").Scan(&hash); err != nil || hash != "hash" {
 		t.Errorf("credential hash = %q, %v", hash, err)
+	}
+	var held int
+	if err := st.db.QueryRow("SELECT total_bytes FROM source_stats WHERE integration_id = 'int_old'").Scan(&held); err != nil || held != 42 {
+		t.Errorf("bytes held by the old source = %d, %v", held, err)
 	}
 	if _, _, err := st.CreateIntegration(ctx, "Alerts", "webhook", ""); err != nil {
 		t.Errorf("create webhook after upgrade: %v", err)
