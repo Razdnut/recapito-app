@@ -3,6 +3,30 @@ package dev.recapito.app.model
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A part of a message's text its sender styled: from [start] up to [end], counted as Kotlin counts characters. */
+data class StyledRange(val style: String, val start: Int, val end: Int) {
+    companion object {
+        const val BOLD = "bold"
+        const val ITALIC = "italic"
+        const val UNDERLINE = "underline"
+        const val STRIKE = "strike"
+        const val CODE = "code"
+        private val KNOWN = setOf(BOLD, ITALIC, UNDERLINE, STRIKE, CODE)
+
+        /** Reads the server's list; a range that is unknown or does not fit a text of [length] is dropped. */
+        fun fromJson(a: JSONArray?, length: Int): List<StyledRange> = buildList {
+            if (a != null) for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val r = StyledRange(o.optString("style"), o.optInt("start", -1), o.optInt("end", -1))
+                if (r.style in KNOWN && r.start >= 0 && r.start < r.end && r.end <= length) add(r)
+            }
+        }
+
+        fun toJson(ranges: List<StyledRange>): String =
+            if (ranges.isEmpty()) "" else JSONArray(ranges.map { JSONObject().put("style", it.style).put("start", it.start).put("end", it.end) }).toString()
+    }
+}
+
 /** A notification as delivered by the private API; text and title are plain text, never markup. */
 data class Message(
     val id: String,
@@ -23,6 +47,8 @@ data class Message(
     val iconUrl: String = "",
     /** What the server could not apply from the sender's request, such as an attachment it does not store. */
     val notices: List<String> = emptyList(),
+    /** Bold, italic and the like in [text]; the text itself holds no marks. */
+    val styles: List<StyledRange> = emptyList(),
 ) {
     companion object {
         /** "ntfy 5", "gotify 8" or, when the sender typed an alias, "ntfy urgent (5)"; empty for formats without priority. */
@@ -58,6 +84,7 @@ data class Message(
                 clickUrl = meta?.optString("click_url").orEmpty(),
                 iconUrl = meta?.optString("icon_url").orEmpty(),
                 notices = texts(meta?.optJSONArray("fallback_notices")),
+                styles = StyledRange.fromJson(o.optJSONArray("styles"), o.optString("text").length),
             )
         }
 

@@ -4,15 +4,14 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"html"
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 )
 
 // The Telegram receiver takes the part of the Bot API that senders use to
@@ -166,27 +165,15 @@ func (s *Server) telegramInput(w http.ResponseWriter, r *http.Request) (telegram
 	return in, true
 }
 
-var (
-	telegramTag      = regexp.MustCompile(`(?i)</?(?:b|strong|i|em|u|ins|s|strike|del|a|code|pre|blockquote|tg-spoiler|tg-emoji|span)(?:\s[^<>]*)?>`)
-	telegramHref     = regexp.MustCompile(`(?i)<a\s[^<>]*href=["']([^"'<>]+)["']`)
-	telegramEscape   = regexp.MustCompile("\\\\([_*\\[\\]()~`>#+\\-=|{}.!\\\\])")
-	telegramMarkdown = regexp.MustCompile("(^|[^\\\\])[*_`\\[]")
-)
-
-// telegramText turns text written for a parse_mode into plain text. It reports
-// the first link and whether formatting was left out or left as written.
-func telegramText(text, mode string) (plain, link string, formatted bool) {
+// telegramText reads text written for a parse_mode and the first link in its HTML.
+func telegramText(text, mode string) (richtext.Text, string) {
 	switch strings.ToLower(mode) {
 	case "html":
-		if m := telegramHref.FindStringSubmatch(text); m != nil {
-			link = html.UnescapeString(m[1])
-		}
-		stripped := telegramTag.ReplaceAllString(text, "")
-		return html.UnescapeString(stripped), link, stripped != text
+		return richtext.TelegramHTML(text)
 	case "markdown", "markdownv2":
-		return telegramEscape.ReplaceAllString(text, "$1"), "", telegramMarkdown.MatchString(text)
+		return richtext.TelegramMarkdown(text, strings.EqualFold(mode, "markdownv2")), ""
 	}
-	return text, "", false
+	return richtext.Plain(text), ""
 }
 
 // telegramMessage turns a send call into a message. It reports false when
@@ -201,11 +188,9 @@ func telegramMessage(method string, in telegramParams) (model.Message, bool) {
 	if method != "sendmessage" {
 		name = "caption"
 	}
-	text, link, formatted := telegramText(in.values[name], in.values["parse_mode"])
-	text = strings.TrimSpace(text)
-	if formatted {
-		notices = append(notices, "telegram formatting was received and not applied")
-	}
+	styled, link := telegramText(in.values[name], in.values["parse_mode"])
+	styled = styled.Trim()
+	text := styled.Plain
 	if hookHTTPURL(link) {
 		msg.Metadata.ClickURL = link
 	}
@@ -231,7 +216,7 @@ func telegramMessage(method string, in telegramParams) (model.Message, bool) {
 		text = hookTruncate(text, maxTextRunes)
 		notices = append(notices, "telegram text was shortened")
 	}
-	msg.Text = text
+	msg.Text, msg.Styles = text, styled.Shortened(text).Styles
 	msg.Metadata.FallbackNotices = notices
 	return msg, text != ""
 }

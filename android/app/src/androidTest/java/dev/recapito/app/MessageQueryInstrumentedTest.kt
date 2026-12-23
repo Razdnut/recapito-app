@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.recapito.app.data.SqlMessageStore
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
+import dev.recapito.app.model.StyledRange
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -108,7 +109,10 @@ class MessageQueryInstrumentedTest {
         assertEquals("https://status.example.com", old.clickUrl)
         assertEquals(emptyList<String>(), old.notices)
         val notices = listOf("ntfy email was received and not applied", "ntfy call was received and not applied")
-        s.insert(m(6, "kuma", "Uptime Kuma", "New").copy(notices = notices))
+        assertEquals(emptyList<StyledRange>(), old.styles)
+        val styles = listOf(StyledRange("bold", 0, 2))
+        s.insert(m(6, "kuma", "Uptime Kuma", "New").copy(text = "Up now", notices = notices, styles = styles))
         assertEquals(notices, s.get("msg_6")!!.notices)
+        assertEquals(styles, s.get("msg_6")!!.styles)
     }
 }

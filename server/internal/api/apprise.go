@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"recapito/server/internal/model"
+	"recapito/server/internal/richtext"
 )
 
 // The Apprise receiver takes what an Apprise API server takes, so a tool that
@@ -149,9 +150,18 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 	if f := field("format", "X-Apprise-Format"); f != "" {
 		format = strings.ToLower(f)
 	}
-	if format == "markdown" || format == "html" {
-		notices = append(notices, "apprise "+format+" formatting was received and not applied")
+	styled := richtext.Plain(text)
+	switch format {
+	case "markdown":
+		styled = richtext.Markdown(text)
+	case "html":
+		var link string
+		if styled, link = richtext.HTML(text); hookHTTPURL(link) {
+			msg.Metadata.ClickURL = link
+		}
 	}
+	styled = styled.Trim()
+	text = styled.Plain
 	// Addresses to forward to hold other services' secrets, so they are not kept.
 	if fields["urls"] != nil {
 		notices = append(notices, "apprise urls were received and not used: Recapito does not forward messages")
@@ -176,7 +186,7 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 		notices = append(notices, "apprise body was shortened")
 	}
 	msg.Title, notices = shortenTitle(title, notices)
-	msg.Text = text
+	msg.Text, msg.Styles = text, styled.Shortened(text).Styles
 	msg.Metadata.FallbackNotices = notices
 	if msg.Title == "" && msg.Text == "" {
 		return fail(http.StatusBadRequest, errEmpty)

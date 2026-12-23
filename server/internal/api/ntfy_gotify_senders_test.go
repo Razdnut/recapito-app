@@ -125,7 +125,8 @@ func TestNtfyStoresTextAndNotesActionsIconMarkdown(t *testing.T) {
 		text       string // stored text, when accepted
 		notice     string // stored fallback notice, "" for none
 	}{
-		{"json markdown", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"**x**","markdown":true}`, 200, "**x**", "ntfy markdown were received and not applied"},
+		{"json markdown", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"**x**","markdown":true}`, 200, "x", ""},
+		{"json no markdown flag", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"**y**"}`, 200, "**y**", ""},
 		{"json bad icon", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"k1","icon":"javascript:alert(1)"}`, 200, "k1", "ntfy icon were received and not applied"},
 		{"json http action", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"k2","actions":[{"action":"view","label":"a","url":"https://e.com"},{"action":"http","label":"b","url":"https://e.com"}]}`, 200, "k2", otherNotice},
 		{"json broadcast", ntfyAuthHdr(cred), "/", `{"topic":"alerts","message":"k3","actions":[{"action":"broadcast","label":"b"}]}`, 200, "k3", otherNotice},
@@ -146,7 +147,7 @@ func TestNtfyStoresTextAndNotesActionsIconMarkdown(t *testing.T) {
 		{"header keyed http", h("Actions", "label=Go, action=http, url=https://e.com"), "/alerts", "k7", 200, "k7", otherNotice},
 		{"header quoted http after semicolon", h("Actions", `view, "a;b", https://e.com; broadcast, c`), "/alerts", "k8", 200, "k8", otherNotice},
 		{"header icon", h("Icon", "https://e.com/i.png"), "/alerts", "i1", 200, "i1", "ntfy icon were received and not applied"},
-		{"header markdown", h("Markdown", "yes"), "/alerts", "m1", 200, "m1", "ntfy markdown were received and not applied"},
+		{"header markdown", h("Markdown", "yes"), "/alerts", "m1", 200, "m1", ""},
 		{"header icon not http", h("Icon", "file:///etc/passwd"), "/alerts", "k9", 200, "k9", "ntfy icon were received and not applied"},
 	}
 	stored := 0

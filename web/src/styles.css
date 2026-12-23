@@ -89,6 +89,7 @@ th:last-child, td:last-child { padding-inline-end: 0; }
 .msg-body > * { margin: 0; }
 .msg-body p { margin-top: 2px; }
 .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-text code { background: var(--quiet); padding: 0 3px; border-radius: 2px; }
 .msg-priority { font-size: 12px; color: var(--muted); }
 .msg-priority.urgent { color: var(--warn); font-weight: 680; }
 @media (max-width: 420px) { .messages li { grid-template-columns: minmax(0, 1fr); } }

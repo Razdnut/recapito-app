@@ -67,17 +67,36 @@ type Metadata struct {
 	Extras          map[string]string `json:"extras,omitempty"`
 }
 
+// The styles a stretch of a message's text can have.
+const (
+	StyleBold      = "bold"
+	StyleItalic    = "italic"
+	StyleUnderline = "underline"
+	StyleStrike    = "strike"
+	StyleCode      = "code"
+)
+
+// TextStyle styles Text from Start up to End, counted in UTF-16 code units, as
+// JavaScript and Kotlin strings are.
+type TextStyle struct {
+	Style string `json:"style"`
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+}
+
 // Message is Recapito's internal representation of a received notification.
-// Text and Title are always stored and rendered as plain text, never HTML.
+// Text and Title are always stored and rendered as plain text, never HTML;
+// Styles says which parts of Text its sender wrote in bold, italic and so on.
 type Message struct {
-	ID         string     `json:"id"`
-	Cursor     int64      `json:"cursor,omitempty"`
-	Source     SourceInfo `json:"source"`
-	ReceivedAt time.Time  `json:"received_at"`
-	Title      string     `json:"title,omitempty"`
-	Text       string     `json:"text"`
-	Priority   Priority   `json:"priority"`
-	Metadata   Metadata   `json:"metadata,omitempty"`
+	ID         string      `json:"id"`
+	Cursor     int64       `json:"cursor,omitempty"`
+	Source     SourceInfo  `json:"source"`
+	ReceivedAt time.Time   `json:"received_at"`
+	Title      string      `json:"title,omitempty"`
+	Text       string      `json:"text"`
+	Styles     []TextStyle `json:"styles,omitempty"`
+	Priority   Priority    `json:"priority"`
+	Metadata   Metadata    `json:"metadata,omitempty"`
 }
 
 // Validate checks required invariants on a normalized Message.

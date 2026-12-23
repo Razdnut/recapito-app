@@ -1,5 +1,6 @@
 package dev.recapito.app.model
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -41,5 +42,13 @@ class MessageJsonTest {
         val m = Message.fromJson(JSONObject("""{"id":"m2","received_at":"2026-12-21T08:00:00Z","title":"t","priority":{"mapped":"low"}}"""))
         assertEquals(emptyList<String>(), m.tags)
         assertEquals("", m.clickUrl)
+    }
+
+    @Test fun readsStylesThatFitTheText() {
+        val m = Message.fromJson(JSONObject("""{"id":"m3","received_at":"2026-12-21T08:00:00Z","text":"🟢 up now","priority":{"mapped":"low"},"styles":[
+            {"style":"bold","start":3,"end":5},{"style":"blink","start":0,"end":2},{"style":"bold","start":6,"end":99},{"style":"bold","start":4,"end":4},{"style":"bold"},7]}"""))
+        assertEquals(listOf(StyledRange("bold", 3, 5)), m.styles)
+        assertEquals("up", m.text.substring(m.styles[0].start, m.styles[0].end))
+        assertEquals(m.styles, StyledRange.fromJson(JSONArray(StyledRange.toJson(m.styles)), m.text.length))
     }
 }

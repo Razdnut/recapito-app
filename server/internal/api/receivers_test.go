@@ -625,11 +625,19 @@ func TestGotifyExtrasAreNoted(t *testing.T) {
 	a := e.login()
 	_, cred := e.createIntegration(a, "G", "gotify")
 	wantStatus(t, "extras", gotifyPost(e, "/message", map[string]string{"X-Gotify-Key": cred}, "application/json",
-		`{"message":"x","extras":{"client::display":{"contentType":"text/markdown"}}}`), 200)
+		`{"message":"**x**","extras":{"client::display":{"contentType":"text/markdown"},"client::notification":{"click":{"url":"https://e.com"}}}}`), 200)
 	m := e.storedMessages(a)[0]
 	notices, _ := m["metadata"].(map[string]any)["fallback_notices"].([]any)
 	if len(notices) != 1 {
 		t.Errorf("metadata %v, want one fallback notice", m["metadata"])
+	}
+	if styles, _ := m["styles"].([]any); m["text"] != "x" || len(styles) != 1 {
+		t.Errorf("markdown stored as %v %v", m["text"], m["styles"])
+	}
+	wantStatus(t, "markdown only", gotifyPost(e, "/message", map[string]string{"X-Gotify-Key": cred}, "application/json",
+		`{"message":"only","extras":{"client::display":{"contentType":"text/markdown"}}}`), 200)
+	if n := e.byText("only").Metadata.FallbackNotices; len(n) != 0 {
+		t.Errorf("notices %v for markdown that was applied", n)
 	}
 }
 

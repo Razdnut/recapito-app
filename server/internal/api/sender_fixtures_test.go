@@ -32,10 +32,10 @@ var senderExpectations = map[string]struct{ title, textPrefix string }{
 	"curl-slack-text-01":          {"", "slack from curl"},
 	"flaky-curl-discord-03":       {"", "after retries"},
 	"flaky-curl-slack-03":         {"", "slack after retries"},
-	"grafana-discord-01":          {"[FIRING:1] CPU high discord (e2e discord critical)", "**Firing**"},
-	"grafana-slack-01":            {"[FIRING:1] CPU high slack (e2e slack critical)", "**Firing**"},
+	"grafana-discord-01":          {"[FIRING:1] CPU high discord (e2e discord critical)", "Firing\n"},
+	"grafana-slack-01":            {"[FIRING:1] CPU high slack (e2e slack critical)", "Firing\n"},
 	"kuma-discord-02":             {"❌ Your service Closed port went down. ❌", "Service Name: Closed port"},
-	"kuma-slack-01":               {"Closed port", "*Message*\n[Closed port] [🔴 Down]"},
+	"kuma-slack-01":               {"Closed port", "Message\n[Closed port] [🔴 Down]"},
 	"ha-discord-01":               {"Home Assistant", "Front door opened at 08:15 ✅"},
 	"ha-slack-01":                 {"", "Washer finished"},
 }

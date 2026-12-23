@@ -50,6 +50,12 @@ export interface PairingToken {
   qr_payload: string;
 }
 
+export interface TextStyle {
+  style: string;
+  start: number;
+  end: number;
+}
+
 export interface Message {
   id: string;
   cursor: number;
@@ -57,6 +63,8 @@ export interface Message {
   received_at: string;
   title?: string;
   text: string;
+  /** Parts of text its sender styled, counted as JavaScript counts characters. */
+  styles?: TextStyle[];
   priority: { original?: { scale: string; value: number }; mapped: string };
   metadata?: { tags?: string[]; click_url?: string; fallback_notices?: string[] };
 }

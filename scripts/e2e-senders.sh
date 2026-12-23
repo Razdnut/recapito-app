@@ -186,11 +186,11 @@ run_grafana() {
   done
   note "waiting for Grafana to evaluate and notify (up to 3 minutes)"
   WAIT_TRIES=300
-  expect_message grafana-discord "[FIRING:1] CPU high discord (e2e discord critical)" "**Firing**"
-  expect_message grafana-slack "[FIRING:1] CPU high slack (e2e slack critical)" "**Firing**"
+  expect_message grafana-discord "[FIRING:1] CPU high discord (e2e discord critical)" "Firing"
+  expect_message grafana-slack "[FIRING:1] CPU high slack (e2e slack critical)" "Firing"
   # Grafana retried the injected 503s itself and the message was stored exactly once.
-  expect_message grafana-discord-flaky "[FIRING:1] CPU high discord-flaky (e2e discord-flaky critical)" "**Firing**"
-  expect_message grafana-slack-flaky "[FIRING:1] CPU high slack-flaky (e2e slack-flaky critical)" "**Firing**"
+  expect_message grafana-discord-flaky "[FIRING:1] CPU high discord-flaky (e2e discord-flaky critical)" "Firing"
+  expect_message grafana-slack-flaky "[FIRING:1] CPU high slack-flaky (e2e slack-flaky critical)" "Firing"
   WAIT_TRIES=40
   for n in grafana-discord grafana-slack grafana-discord-flaky grafana-slack-flaky; do expect_total $n 1; done
 }
@@ -208,7 +208,7 @@ run_kuma() {
   docker exec recapito-e2e-kuma node /tmp/kuma-setup.js "$RECORDER_URL/kuma-discord$d" "$RECORDER_URL/kuma-slack$s"
   WAIT_TRIES=120
   expect_message kuma-discord "❌ Your service Closed port went down. ❌" "Service Name: Closed port"
-  expect_message kuma-slack "Closed port" "*Message*"$'\n'"[Closed port] [🔴 Down]"
+  expect_message kuma-slack "Closed port" "Message"$'\n'"[Closed port] [🔴 Down]"
   expect_total kuma-discord 1
   expect_total kuma-slack 1
   WAIT_TRIES=40

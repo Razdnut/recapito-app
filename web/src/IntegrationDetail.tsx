@@ -3,6 +3,7 @@ import { api, ApiError, type CredentialResult, type Integration, type Message } 
 import { freshCredentials } from "./fresh";
 import { FieldMapping } from "./FieldMapping";
 import { endpointFor, exampleFor, interimExample, protocolInfo } from "./protocols";
+import { StyledText } from "./StyledText";
 import { CodeBlock, CopyField, errorText, when } from "./ui";
 
 export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => void }) {
@@ -221,7 +222,7 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
   );
 }
 
-/** Message fields are rendered as React text children, never as markup or links. */
+/** Message fields are rendered as React text children, never as markup or links; StyledText adds the styles. */
 export function MessageRow({ m }: { m: Message }) {
   return (
     <li>
@@ -230,7 +231,9 @@ export function MessageRow({ m }: { m: Message }) {
       </time>
       <div className="msg-body">
         <strong>{m.title || "(no title)"}</strong>
-        <p className="msg-text">{m.text}</p>
+        <p className="msg-text">
+          <StyledText text={m.text} styles={m.styles} />
+        </p>
         <p className={m.priority.mapped === "urgent" ? "msg-priority urgent" : "msg-priority"}>priority {m.priority.mapped}</p>
         {m.metadata?.tags && m.metadata.tags.length > 0 && <p className="muted">Tags: {m.metadata.tags.join(", ")}</p>}
         {m.metadata?.click_url && <p className="muted">Link: {m.metadata.click_url}</p>}

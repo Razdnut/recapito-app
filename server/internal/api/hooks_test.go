@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/textproto"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -357,7 +358,7 @@ func TestSlackBlocksFromUptimeKumaShape(t *testing.T) {
 	if m.Title != "Uptime Kuma Alert" {
 		t.Errorf("title = %q", m.Title)
 	}
-	want := "*Message*\nWeb is down\n*Time*\n2026-12-21 08:00\nsent by kuma\nVisit Uptime Kuma\ngraph"
+	want := "Message\nWeb is down\nTime\n2026-12-21 08:00\nsent by kuma\nVisit Uptime Kuma\ngraph"
 	if m.Text != want {
 		t.Errorf("text = %q, want %q", m.Text, want)
 	}
@@ -390,7 +391,7 @@ func TestSlackLegacyAttachmentsFromGrafanaShape(t *testing.T) {
 	payload := `{"channel":"#alerts","username":"Grafana","text":"[FIRING:1] High CPU","attachments":[{"title":"[FIRING:1] High CPU","title_link":"https://g.example.org/alerting","text":"**Firing**\nValue: B=93","fallback":"[FIRING:1] High CPU","color":"#D63232","footer":"Grafana v12","ts":1766304000}]}`
 	wantStatus(t, "grafana", e.hook("/hooks/slack/"+cred, "application/json", payload), 200)
 	m := e.stored()[0]
-	if m.Title != "[FIRING:1] High CPU" || m.Text != "**Firing**\nValue: B=93" {
+	if m.Title != "[FIRING:1] High CPU" || m.Text != "Firing\nValue: B=93" || len(m.Styles) != 1 {
 		t.Errorf("title/text = %q / %q", m.Title, m.Text)
 	}
 }
@@ -495,5 +496,26 @@ func TestHookRetriesAfterStorageLockAndRateLimit(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("message c stored %d times, want 1", count)
+	}
+}
+
+// Intent: Komodo's alerts, which prompted this, arrive with Slack's marks: the
+// words are stored clean, the styles beside them, and a plain_text block is untouched.
+func TestSlackMarksBecomeStyles(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	_, cred := e.createIntegration(a, "Komodo", "slack")
+	payload := `{"text":"*OK* ✅","blocks":[
+	 {"type":"section","text":{"type":"mrkdwn","text":"🟢 *vencloud* (Germania) is now *connected*"}},
+	 {"type":"section","text":{"type":"plain_text","text":"*as is* &amp; <b>x</b>"}}]}`
+	wantStatus(t, "komodo", e.hook("/hooks/slack/"+cred, "application/json", payload), 200)
+	m := e.stored()[0]
+	if m.Title != "OK ✅" || m.Text != "🟢 vencloud (Germania) is now connected\n*as is* & <b>x</b>" {
+		t.Errorf("title/text = %q / %q", m.Title, m.Text)
+	}
+	// The emoji counts as two, as in JavaScript and Kotlin strings.
+	want := []model.TextStyle{{Style: "bold", Start: 3, End: 11}, {Style: "bold", Start: 30, End: 39}}
+	if !slices.Equal(m.Styles, want) {
+		t.Errorf("styles = %+v, want %+v", m.Styles, want)
 	}
 }
