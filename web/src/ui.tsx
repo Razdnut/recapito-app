@@ -80,6 +80,23 @@ export function QrCode({ payload }: { payload: string }) {
   );
 }
 
+/** The QR code at reading size; selecting it opens it as large as the window allows, for a phone held further away. */
+export function QrZoom({ payload }: { payload: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className="qr-open" aria-label="Enlarge the QR code" title="Enlarge the QR code" onClick={() => dialog.current?.showModal()}>
+        <QrCode payload={payload} />
+      </button>
+      {/* A click anywhere closes it, the backdrop included; Esc is the browser's own. */}
+      <dialog ref={dialog} className="qr-large" aria-label="Enlarged QR code" onClick={() => dialog.current?.close()}>
+        <QrCode payload={payload} />
+        <button type="button" className="secondary">Close</button>
+      </dialog>
+    </>
+  );
+}
+
 export function when(iso?: string): string {
   if (!iso) return "never";
   const d = new Date(iso);

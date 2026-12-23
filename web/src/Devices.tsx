@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type Device, type PairingToken } from "./api";
-import { CopyField, errorText, QrCode, when } from "./ui";
+import { CopyField, errorText, QrZoom, when } from "./ui";
 
 export function Devices() {
   const [devices, setDevices] = useState<Device[] | null>(null);
@@ -59,7 +59,7 @@ export function Devices() {
         </button>
         {pairing && (
           <div className="pairing">
-            <QrCode payload={pairing.qr_payload} />
+            <QrZoom payload={pairing.qr_payload} />
             <div>
               <p className="warn">The QR code and the code below let anyone who sees them pair a phone. Do not share them.</p>
               <CopyField label="Server address" value={pairing.server_url} />

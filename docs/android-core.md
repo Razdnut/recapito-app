@@ -12,7 +12,7 @@ The app uses the same Registro di ricezione look as the admin web app: pine and 
 Two ways, both ending in `POST /api/v1/devices/pair` with the one-time pairing token:
 
 1. Type the server address and the pairing token shown by the admin API (`POST /api/v1/admin/devices/pairing-token`).
-2. Scan the QR code, or open the link it carries: `recapito://pair?server=<url>&token=<token>`. A link only fills the form; the person taps Pair, so a link from elsewhere cannot connect the phone to a server without the address being on screen.
+2. Scan the QR code, or open the link it carries: `recapito://pair?server=<url>&token=<token>`. The scanner stays upright, reads only QR codes inside its square frame, and keeps the camera focusing continuously where the phone supports it. A link only fills the form; the person taps Pair, so a link from elsewhere cannot connect the phone to a server without the address being on screen.
 
 Release builds accept `https://` addresses only. Debug builds also accept `http://` (the debug manifest overlay permits cleartext) so the emulator can reach a local server at `10.0.2.2`.
 

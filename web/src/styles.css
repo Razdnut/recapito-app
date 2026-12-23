@@ -100,6 +100,11 @@ th:last-child, td:last-child { padding-inline-end: 0; }
 .pairing { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 12px; align-items: start; }
 .pairing > div { display: grid; gap: 8px; min-width: 0; }
 .qr { display: block; width: 98px; height: auto; border: 1px solid var(--strong); }
+.qr-open { padding: 0; border: 0; background: none; justify-self: start; cursor: zoom-in; }
+.qr-large { padding: 16px; border: 1px solid var(--strong); background: var(--surface); color: var(--ink); max-width: none; max-height: none; cursor: zoom-out; }
+.qr-large[open] { display: grid; gap: 12px; justify-items: center; }
+.qr-large::backdrop { background: rgb(0 0 0 / .7); }
+.qr-large .qr { width: min(88vw - 34px, 88vh - 80px, 560px); }
 @media (max-width: 420px) { .pairing { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 tbody th[scope="row"] { width: 38%; font: 12px/1.35 var(--mono); color: var(--ink); border-bottom-color: var(--rule); }

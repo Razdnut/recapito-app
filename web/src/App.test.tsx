@@ -259,6 +259,15 @@ describe("phones", () => {
     expect(screen.getByText("https://push.example.com")).toBeTruthy();
     expect(screen.getByText("rcp_pair_CODE")).toBeTruthy();
 
+    // jsdom has no modal dialogs; the browser's own open and close are stood in for by the attribute.
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Enlarge the QR code" }));
+    const large = within(screen.getByRole("dialog", { name: "Enlarged QR code" }));
+    await user.click(large.getByRole("img", { name: "QR code for pairing a phone" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     expect(await screen.findByText("Pixel 9")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Revoke" }));
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
