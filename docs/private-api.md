@@ -177,9 +177,9 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 
 ### 6.1 Session and authentication
 
-- `POST /api/v1/admin/login` — verifies admin credentials, sets `HttpOnly` session cookie, returns CSRF token and admin profile.
+- `POST /api/v1/admin/login` — verifies admin credentials, sets `HttpOnly` session cookie, returns the CSRF token, the admin profile and `server_version`, the release the server runs.
 - `POST /api/v1/admin/logout` — invalidates server session, clears cookie.
-- `GET /api/v1/admin/session` — returns current session status and CSRF token.
+- `GET /api/v1/admin/session` — returns the same fields for the current session.
 
 ### 6.2 Integrations
 

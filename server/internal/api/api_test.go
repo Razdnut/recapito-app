@@ -292,7 +292,7 @@ func TestCredentialShownOnceAndRotated(t *testing.T) {
 
 // Intent: "admin HttpOnly sessions with CSRF".
 func TestAdminSessionCookieAndCSRF(t *testing.T) {
-	e := newEnv(t, func(c *api.Config) { c.SecureCookies = true })
+	e := newEnv(t, func(c *api.Config) { c.SecureCookies, c.Version = true, "9.8.7" })
 	r := e.do(req{method: "POST", path: "/api/v1/admin/login", body: map[string]string{"username": "admin", "password": adminPassword}})
 	wantStatus(t, "login", r, 200)
 	cookie := r.Header.Get("Set-Cookie")
@@ -305,6 +305,9 @@ func TestAdminSessionCookieAndCSRF(t *testing.T) {
 		t.Error("login body leaks the session cookie value")
 	}
 	a := admin{cookie: strings.TrimPrefix(strings.SplitN(cookie, ";", 2)[0], "recapito_session="), csrf: r.json(t)["csrf_token"].(string)}
+	if v := r.json(t)["server_version"]; v != "9.8.7" {
+		t.Errorf("login server_version = %v, want 9.8.7", v)
+	}
 
 	create := map[string]string{"name": "Kuma", "protocol": "ntfy", "topic": "alerts"}
 	wantStatus(t, "mutation without CSRF", e.do(req{method: "POST", path: "/api/v1/admin/integrations", cookie: a.cookie, body: create}), 403)
@@ -312,6 +315,9 @@ func TestAdminSessionCookieAndCSRF(t *testing.T) {
 	wantStatus(t, "mutation with CSRF", e.do(a.req("POST", "/api/v1/admin/integrations", create)), 201)
 	wantStatus(t, "read without CSRF", e.do(req{method: "GET", path: "/api/v1/admin/integrations", cookie: a.cookie}), 200)
 	wantStatus(t, "session endpoint", e.do(req{method: "GET", path: "/api/v1/admin/session", cookie: a.cookie}), 200)
+	if v := e.do(req{method: "GET", path: "/api/v1/admin/session", cookie: a.cookie}).json(t)["server_version"]; v != "9.8.7" {
+		t.Errorf("session server_version = %v, want 9.8.7", v)
+	}
 	wantStatus(t, "no cookie", e.do(req{method: "GET", path: "/api/v1/admin/integrations"}), 401)
 	wantStatus(t, "settings patch without CSRF", e.do(req{method: "PATCH", path: "/api/v1/admin/settings", cookie: a.cookie, body: map[string]int{"retention_hours": 1}}), 403)
 

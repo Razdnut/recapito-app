@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, type SessionInfo } from "./api";
 import { Brand } from "./Brand";
 import { Devices } from "./Devices";
 import { IntegrationDetail } from "./IntegrationDetail";
@@ -18,16 +18,16 @@ function useHash(): [string, (h: string) => void] {
 }
 
 export function App() {
-  const [user, setUser] = useState<string | null | undefined>(undefined);
+  const [session, setSession] = useState<SessionInfo | null | undefined>(undefined);
   const [hash, go] = useHash();
 
   useEffect(() => {
     api
       .session()
-      .then((s) => setUser(s.admin.username))
+      .then(setSession)
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 429) setUser(null);
-        else setUser(null);
+        if (e instanceof ApiError && e.status === 429) setSession(null);
+        else setSession(null);
       });
   }, []);
 
@@ -35,13 +35,13 @@ export function App() {
     try {
       await api.logout();
     } finally {
-      setUser(null);
+      setSession(null);
       go("/");
     }
   }, [go]);
 
-  if (user === undefined) return <p className="center">Loading…</p>;
-  if (user === null) return <Login onSignedIn={setUser} />;
+  if (session === undefined) return <p className="center">Loading…</p>;
+  if (session === null) return <Login onSignedIn={setSession} />;
 
   const integrationId = /^\/integrations\/(.+)$/.exec(hash)?.[1];
   const onPhones = hash === "/phones";
@@ -63,7 +63,7 @@ export function App() {
             Settings
           </a>
         </nav>
-        <span className="who">{user}</span>
+        <span className="who">{session.admin.username}</span>
         <button type="button" className="secondary" onClick={signOut}>
           Sign out
         </button>
@@ -72,7 +72,7 @@ export function App() {
         {onPhones ? (
           <Devices />
         ) : onSettings ? (
-          <SettingsPage />
+          <SettingsPage version={session.server_version} />
         ) : integrationId ? (
           <IntegrationDetail key={integrationId} id={decodeURIComponent(integrationId)} onGone={() => go("/")} />
         ) : (

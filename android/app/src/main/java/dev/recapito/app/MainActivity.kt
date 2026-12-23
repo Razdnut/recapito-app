@@ -3,6 +3,7 @@ package dev.recapito.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +17,7 @@ import dev.recapito.app.ui.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +49,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -81,10 +86,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleLink(intent)
-        // The top bar is dark in both themes, so the status bar icons stay light.
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         setContent {
-            RecapitoTheme {
+            val look by app.settings.look.collectAsState()
+            val palette = look.palette(isSystemInDarkTheme())
+            SideEffect {
+                // The status bar shows the top bar's colour, which is light in only one look.
+                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = palette.head.luminance() > 0.5f
+                // From Android 15 on the top bar itself is drawn behind the status bar.
+                @Suppress("DEPRECATION")
+                if (Build.VERSION.SDK_INT < 35) window.statusBarColor = palette.head.toArgb()
+                window.setBackgroundDrawable(ColorDrawable(palette.paper.toArgb()))
+            }
+            RecapitoTheme(look) {
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
                     val isPaired by app.vault.present.collectAsState()
                     androidx.compose.runtime.LaunchedEffect(isPaired) {

@@ -24,4 +24,6 @@ On **Phones**, select **Create pairing code** to get a QR code, server address, 
 
 ## Settings and security
 
-On **Settings**, choose how long the server keeps messages (7 days by default) and how much space they may use (256 MiB by default). A lower value deletes the messages beyond it at once, so the page asks first. Clearing the whole history is available through the [admin API](private-api.md#64-messages-and-retention), not an admin screen. The web app keeps the CSRF token and one-time integration credential in memory rather than persistent browser storage. Received titles, text, and links are displayed as text, not executable markup. See [security](security.md) for deployment precautions and rotation guidance.
+On **Settings**, choose how long the server keeps messages (7 days by default) and how much space they may use (256 MiB by default). A lower value deletes the messages beyond it at once, so the page asks first. Clearing the whole history is available through the [admin API](private-api.md#64-messages-and-retention), not an admin screen. **Appearance** chooses one of five themes: Register (the default), Airmail, Ink, Telegraph and Postbox. The choice is kept in that browser; light or dark follows the system. **Version** shows the release the server runs.
+
+The web app keeps the CSRF token and one-time integration credential in memory rather than persistent browser storage. Received titles, text, and links are displayed as text, not executable markup. See [security](security.md) for deployment precautions and rotation guidance.

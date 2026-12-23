@@ -3,6 +3,11 @@ package dev.recapito.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +50,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.recapito.app.ui.theme.Look
 import dev.recapito.app.ui.theme.Recapito
 import dev.recapito.app.ui.theme.Spacing
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -91,7 +97,7 @@ fun IconAction(glyph: Glyph, description: String, onClick: () -> Unit, tint: Col
     ) { Canvas(Modifier.size(24.dp)) { glyph(glyph, tint) } }
 }
 
-/** Back arrow and screen name on the head colour, closed by the double rule. */
+/** Back arrow and screen name on the head colour, closed by the rule of the chosen look. */
 @Composable
 fun InnerTopBar(title: String, onBack: () -> Unit, connection: (@Composable () -> Unit)? = null) {
     val c = Recapito.colors
@@ -101,7 +107,7 @@ fun InnerTopBar(title: String, onBack: () -> Unit, connection: (@Composable () -
             Text(title, style = MaterialTheme.typography.titleLarge, color = c.headText, modifier = Modifier.padding(end = Spacing.l))
         }
         if (connection != null) connection()
-        Box(Modifier.padding(top = Spacing.s)) { DoubleRule(c.headLine) }
+        HeadRule()
     }
 }
 
@@ -130,7 +136,7 @@ fun SearchTopBar(query: String, onQuery: (String) -> Unit, onBack: () -> Unit, f
             if (query.isNotEmpty()) IconAction(Glyph.Clear, "Clear search", { onQuery("") }, c.headText)
             else Box(Modifier.size(Spacing.l))
         }
-        Box(Modifier.padding(top = Spacing.s)) { DoubleRule(c.headLine) }
+        HeadRule()
     }
 }
 
@@ -188,6 +194,31 @@ fun SwitchRow(label: String, detail: String, checked: Boolean, onChange: (Boolea
             checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant, uncheckedThumbColor = MaterialTheme.colorScheme.outline,
             uncheckedBorderColor = MaterialTheme.colorScheme.outline))
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+}
+
+/** One theme to choose, with a small picture of its top bar, paper and accent. */
+@Composable
+fun LookRow(look: Look, selected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) {
+    val p = look.palette(isSystemInDarkTheme())
+    val shape = RoundedCornerShape(minOf(look.cornerDp, 6).dp)
+    Row(
+        modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .heightIn(min = 56.dp).padding(vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.size(46.dp, 32.dp).clip(shape).background(p.paper).border(1.dp, p.strong, shape)) {
+            Box(Modifier.fillMaxWidth().height(12.dp).background(p.head))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.headLine))
+            Box(Modifier.padding(6.dp).size(20.dp, 5.dp).background(p.accent))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(look.title, style = MaterialTheme.typography.bodyMedium)
+            Text(look.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RadioButton(selected, null)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 }

@@ -45,6 +45,7 @@ type Config struct {
 	SessionTTL          time.Duration
 	PairingTTL          time.Duration
 	SecurityAlerts      bool         // sends phones a message on a sign-in, a new phone and repeated failed attempts
+	Version             string       // the running release, shown to signed-in admins
 	Web                 http.Handler // serves the admin web application for every other GET; nil serves none
 	Logger              *slog.Logger
 	Now                 func() time.Time

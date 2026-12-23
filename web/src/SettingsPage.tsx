@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, type Settings } from "./api";
+import { chooseTheme, savedTheme, THEMES } from "./theme";
 import { errorText } from "./ui";
 
 const MIB = 1024 * 1024;
@@ -39,7 +40,37 @@ function changes(form: Form, saved: Settings): Partial<Settings> | string {
   return out;
 }
 
-export function SettingsPage() {
+function Appearance() {
+  const [theme, setTheme] = useState(savedTheme);
+  return (
+    <section className="card" aria-label="Appearance">
+      <h2>Appearance</h2>
+      <p>Kept in this browser only. Light or dark follows your system.</p>
+      <fieldset className="themes">
+        <legend>Theme</legend>
+        {THEMES.map((t) => (
+          <label key={t.id} className="radio">
+            <input
+              type="radio"
+              name="theme"
+              checked={theme === t.id}
+              onChange={() => {
+                chooseTheme(t.id);
+                setTheme(t.id);
+              }}
+            />
+            <span className="swatch" data-theme={t.id} aria-hidden="true" />
+            <span>
+              {t.name} <span className="muted">{t.note}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+export function SettingsPage({ version }: { version: string }) {
   const [saved, setSaved] = useState<Settings | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState("");
@@ -143,6 +174,13 @@ export function SettingsPage() {
           {status && <p role="status">{status}</p>}
         </form>
       )}
+      <Appearance />
+      <section className="card" aria-label="Version">
+        <h2>Version</h2>
+        <p>
+          This server runs Recapito <code>{version}</code>.
+        </p>
+      </section>
     </>
   );
 }

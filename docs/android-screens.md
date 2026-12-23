@@ -5,7 +5,7 @@ All screens read the messages stored on the phone (at most 5000, see [Android co
 - **Messages.** Newest first, grouped by day. Source tabs appear once messages from more than one source are stored; a tab filters the list to that source. Urgent messages are marked. If reading the local store fails, the list says so with a Retry button instead of showing an empty list.
 - **Search.** Matches titles, text, source names and tags, case-insensitively; `%`, `_` and `\` are searched literally. Matches are highlighted and a line states how many of the stored messages match.
 - **Message detail.** Plain text only: sender content is never parsed as markup or links. Shows received time, source, format, mapped priority with the sender's original value, tags and the link address in full. **Not applied** lists what the sender asked for that the server does not do, such as an attachment or a delay. Copy text and Delete from this phone act on the one message.
-- **This phone.** Connection state and last contact, server address, device id, stored count, notification status, battery diagnostics, privacy and unpairing.
+- **This phone.** Connection state and last contact, server address, device id, stored count, notification status, theme, battery diagnostics, privacy, app version and unpairing. The five themes are those of the admin web app; the choice stays on the phone, and light or dark follows the system.
 
 ## Privacy rules
 

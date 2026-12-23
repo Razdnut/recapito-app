@@ -32,9 +32,14 @@ import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
@@ -43,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 import dev.recapito.app.R
@@ -52,6 +58,7 @@ import dev.recapito.app.sync.ConnectionState
 import dev.recapito.app.ui.highlighted
 import dev.recapito.app.ui.theme.ControlShape
 import dev.recapito.app.ui.theme.Recapito
+import dev.recapito.app.ui.theme.RuleStyle
 import dev.recapito.app.ui.theme.Spacing
 import dev.recapito.app.ui.theme.monoStyle
 import java.time.Instant
@@ -72,18 +79,75 @@ fun DoubleRule(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-/** Dark in both themes, drawn behind the status bar; the connection line, when given, sits under the logo. */
+@Composable
+private fun DashedRule(color: Color, thickness: Dp) = Canvas(Modifier.fillMaxWidth().height(thickness)) {
+    val y = size.height / 2
+    drawLine(color, Offset(0f, y), Offset(size.width, y), size.height,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+}
+
+private val StripeRed = Color(0xFFD7263D)
+private val StripeBlue = Color(0xFF3F6FD8)
+
+/** The edge of an airmail envelope: slanted red and blue bands on white. */
+@Composable
+private fun AirmailStripes() = Canvas(Modifier.fillMaxWidth().height(6.dp).clipToBounds()) {
+    drawRect(Color.White)
+    val u = 1.dp.toPx()
+    var x = -10 * u
+    var red = true
+    while (x < size.width + 10 * u) {
+        val band = Path().apply {
+            moveTo(x + 3 * u, 0f); lineTo(x + 16 * u, 0f); lineTo(x + 13 * u, size.height); lineTo(x, size.height); close()
+        }
+        drawPath(band, if (red) StripeRed else StripeBlue)
+        x += 22 * u
+        red = !red
+    }
+}
+
+/** The end of the top bar, in the way of the chosen look. */
+@Composable
+fun HeadRule() {
+    val color = Recapito.colors.headLine
+    Box(Modifier.padding(top = Spacing.s)) {
+        when (Recapito.look.rule) {
+            RuleStyle.Double -> DoubleRule(color)
+            RuleStyle.Stripes -> AirmailStripes()
+            RuleStyle.Solid -> HorizontalDivider(color = color, thickness = 1.dp)
+            RuleStyle.Dashed -> DashedRule(color, 2.dp)
+            RuleStyle.None -> Unit
+        }
+    }
+}
+
+@Composable
+private fun TitleRule() {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.padding(top = Spacing.s)) {
+        when (Recapito.look.rule) {
+            RuleStyle.Double -> DoubleRule(scheme.outline)
+            RuleStyle.Stripes -> Unit
+            RuleStyle.Solid -> HorizontalDivider(color = scheme.onSurface, thickness = 1.dp)
+            RuleStyle.Dashed -> DashedRule(scheme.outline, 2.dp)
+            RuleStyle.None -> HorizontalDivider(color = Recapito.colors.head, thickness = 4.dp)
+        }
+    }
+}
+
+/** On the head colour, drawn behind the status bar; the connection line, when given, sits under the logo. */
 @Composable
 fun TopBar(modifier: Modifier = Modifier, actions: (@Composable () -> Unit)? = null, connection: (@Composable () -> Unit)? = null) {
     val c = Recapito.colors
     Column(modifier.fillMaxWidth().background(c.head).statusBarsPadding()) {
         Row(Modifier.heightIn(min = 48.dp).padding(start = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.recapito_logo), contentDescription = "Recapito", modifier = Modifier.height(20.dp))
+            Image(painterResource(R.drawable.recapito_logo), contentDescription = "Recapito", modifier = Modifier.height(20.dp),
+                colorFilter = ColorFilter.tint(c.logo))
             Spacer(Modifier.weight(1f))
             if (actions != null) actions()
         }
         if (connection != null) connection()
-        Box(Modifier.padding(top = Spacing.s)) { DoubleRule(c.headLine) }
+        HeadRule()
     }
 }
 
@@ -136,12 +200,12 @@ fun ConnectionLine(state: ConnectionState, stateWords: String, lastContact: Stri
     }
 }
 
-/** Screen title underlined by a double rule in the outline colour. */
+/** Screen title over the rule of the chosen look. */
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(top = Spacing.xl)) {
         Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
-        DoubleRule(MaterialTheme.colorScheme.outline, Modifier.padding(top = Spacing.s))
+        TitleRule()
     }
 }
 
@@ -248,10 +312,15 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
         if (count > 1) "repeated $count times" else null).joinToString(", ")
     val mark = c.warnContainer
     val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    Column(modifier.fillMaxWidth().then(tap).semantics(mergeDescendants = true) { contentDescription = spoken }) {
+    val look = Recapito.look
+    // Filled rows are inset and rounded, so they need no rule below them.
+    val fill = if (look.cards) MaterialTheme.colorScheme.surfaceContainer else if (look.fillUrgent && urgent) c.warnContainer else null
+    val block = if (fill == null) Modifier else Modifier.padding(vertical = Spacing.xs).clip(ControlShape).background(fill)
+    Column(modifier.fillMaxWidth().then(block).then(tap).semantics(mergeDescendants = true) { contentDescription = spoken }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp)) {
             if (urgent) Box(Modifier.width(3.dp).fillMaxHeight().background(c.warn))
-            Row(Modifier.padding(vertical = Spacing.m).padding(start = if (urgent) Spacing.m - 3.dp else 0.dp)) {
+            Row(Modifier.padding(vertical = Spacing.m).padding(
+                start = if (urgent) Spacing.m - 3.dp else if (fill != null) Spacing.m else 0.dp, end = if (fill != null) Spacing.m else 0.dp)) {
                 Text(time, style = monoStyle(13, if (urgent) FontWeight.Bold else FontWeight.Normal),
                     color = accent, modifier = Modifier.widthIn(min = 44.dp).padding(end = Spacing.m))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -265,6 +334,7 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+        val line = MaterialTheme.colorScheme.outlineVariant
+        if (look.rule == RuleStyle.Dashed) DashedRule(line, 1.dp) else if (fill == null) HorizontalDivider(color = line, thickness = 1.dp)
     }
 }

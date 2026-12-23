@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Recapito logo from docs/brand/recapito-logo-dark.svg, for the top bar, which is dark in both themes. -->
+<!-- The Recapito logo from docs/brand/recapito-logo-dark.svg, for the top bar. Each theme tints it, so this fill only shows in previews. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="760dp"
     android:height="135.16dp"

@@ -287,6 +287,7 @@ func serve(ctx context.Context, cfg Config, logger *slog.Logger, stdout io.Write
 	}
 	defer st.Close()
 	cfg.API.Logger = logger
+	cfg.API.Version = Version
 	cfg.API.Web = webui.Handler(webui.Built())
 	h := hub.New()
 	srv, err := api.New(st, h, cfg.API)

@@ -1,6 +1,6 @@
 # Recapito brand
 
-The Recapito mark is the R of the name standing on a double rule: the ruled line of a receipt register, and the lines an address is written on. It uses the same pine, paper and serif as the admin web application, and nothing else: no gradients, shadows or outlines.
+The Recapito mark is the R of the name standing on a double rule: the ruled line of a receipt register, and the lines an address is written on. It uses the same pine, paper and serif as the default theme of the admin web application, and nothing else: no gradients, shadows or outlines.
 
 ## Files
 
@@ -36,7 +36,7 @@ To show the logo in a Markdown page that follows the reader's light or dark sett
 
 - The mark reads down to 16 px tall. Below about 24 px its two rules blur into one line and the R carries it.
 - Keep clear space around the mark of at least the height of its two rules together.
-- Scale the files as they are. Do not stretch, recolour outside the table above, outline or add effects.
+- Scale the files as they are. Do not stretch, recolour outside the table above, outline or add effects. The one exception is the logo in the top bar of the web and Android apps, which takes the colour of the theme a person chose. The app icon, the browser tab icon and these files stay pine.
 
 ## Where the project uses it
 
