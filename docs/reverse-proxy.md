@@ -139,9 +139,39 @@ If Traefik already runs on your host, copy the `recapito` service with its label
 4. Set `RECAPITO_PUBLIC_URL=https://push.example.com` for Recapito, and `RECAPITO_TRUSTED_PROXIES` to the address Pangolin's connections come from. On a local site this is Pangolin's Traefik on the Docker network, so `private` fits.
 5. Under **Settings > General > Logs**, set **HTTP Request Log Retention** to **Disabled**, before Recapito gets any traffic. See below.
 
-### Pangolin's own sign-in stays off
+### The blueprint turns Pangolin's own sign-in off
 
-The blueprint sets `sso-enabled: false`. Senders, phones and ntfy subscribers cannot complete a Pangolin sign-in, so with it on they get Pangolin's login page instead of Recapito. Recapito checks a credential on every request and limits failed attempts per client address.
+The blueprint sets `sso-enabled: false`. Senders, phones and ntfy subscribers cannot complete a Pangolin sign-in, so with it on and no [bypass rules](#or-keep-the-sign-in-on-with-bypass-rules) they get Pangolin's login page instead of Recapito. Recapito checks a credential on every request and limits failed attempts per client address.
+
+### Or keep the sign-in on, with bypass rules
+
+If you want Pangolin's sign-in in front of the web app, leave it on and let phones and senders past it with rules. Open the resource's **Rules** tab, turn on **Enable Rules**, and add one rule for each path below, with action **Bypass Auth** and match type **Path**.
+
+The Android app needs all four of these. Without them, webhooks can work while pairing fails, because the app gets Pangolin's sign-in instead of Recapito.
+
+| Path | Used for |
+| --- | --- |
+| `/api/v1/devices/pair` | Pairing |
+| `/api/v1/messages` | Fetching messages |
+| `/api/v1/events/stream` | Real-time notifications |
+| `/api/v1/device/me` | Unpairing the phone |
+
+Add only the senders you use:
+
+| Path | Sender |
+| --- | --- |
+| `/hooks/*` | Slack, Discord and generic webhooks |
+| `/message` | Gotify |
+| `/notify/*` | Apprise |
+| `/bot*/*` | Telegram |
+| `/mytopic` and `/mytopic/json` | ntfy: publishing and subscribing, one pair for each topic |
+| `/api/v1/ingest` | Recapito's own [ingest API](private-api.md#4a-shared-source-ingest) |
+
+- Do not bypass `/api/*` or `/*`: that also opens the admin API and takes Pangolin's sign-in off it. Recapito still checks its own credential on every bypassed path.
+- ntfy senders that publish JSON to the server's root address (`/`) are not covered by these rules. Publish to the topic's address instead.
+- If pairing still fails, check that `RECAPITO_PUBLIC_URL` is your `https://` address, then create a new pairing code. The code contains that address, and the app accepts only HTTPS.
+
+These paths were checked against the path matching code of Pangolin 1.28.3. `scripts/proxy-smoke.sh` tests the blueprint, with the sign-in off, and does not cover these rules.
 
 ### HTTP request logs store webhook secrets
 
