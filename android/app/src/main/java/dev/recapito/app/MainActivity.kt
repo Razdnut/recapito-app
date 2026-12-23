@@ -59,7 +59,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import dev.recapito.app.net.HttpApi
 import dev.recapito.app.net.PairingLink
 import dev.recapito.app.notify.Notifications
@@ -151,8 +150,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PairScreen() {
-        // Saveable: the QR scanner runs in a landscape activity, so this activity is recreated when it
-        // returns, and plain remember would drop the scanned address. The token is not saved here: it
+        // Saveable: the QR scanner is an activity of its own and this one can be recreated behind it, when
+        // plain remember would drop the scanned address. The token is not saved here: it
         // lives in app.tokenDraft, outside Android's saved-state bundle.
         var server by rememberSaveable(linkServer) { mutableStateOf(linkServer) }
         val token by app.tokenDraft.collectAsState()
@@ -190,7 +189,7 @@ class MainActivity : ComponentActivity() {
                 ScreenTitle("Pair with your server")
                 Text("Scan the QR code from the admin page, or enter the server address and the pairing token.",
                     style = MaterialTheme.typography.bodyMedium)
-                SecondaryButton("Scan QR code", { scan.launch(ScanOptions().setPrompt("Scan the pairing QR code").setBeepEnabled(false)) },
+                SecondaryButton("Scan QR code", { scan.launch(ScanActivity.options()) },
                     Modifier.testTag("scan_button"))
                 OutlinedTextField(server, { server = it }, label = { Text("Server address") }, singleLine = true,
                     textStyle = monoStyle(14), shape = ControlShape, colors = fieldColors(),
