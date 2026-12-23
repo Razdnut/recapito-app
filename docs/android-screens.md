@@ -11,6 +11,7 @@ All screens read the messages stored on the phone (at most 5000, see [Android co
 
 - A link opens only when you tap Open link, and only web addresses (`http`, `https`) are offered; other schemes are shown as text and not opened.
 - Tapping a notification opens its message. Expanded, it offers Copy and, for a web address of up to 200 characters, Open link, with the address written above the buttons. With hidden text there are no buttons.
+- Opening the message list clears the message notifications, and with them the number on the app icon; opening one message clears its own. Tapping a notification leaves the others until the list is opened.
 - This phone lists the sources with a switch each. A muted source raises no notification; its messages are still stored and listed.
 - Quiet hours (off by default) deliver non-urgent notifications without sound or vibration between two times of day.
 - A source that wrote on six of its last seven days and then sends nothing for 24 hours raises one "gone quiet" notification (on by default). It is checked while the phone is connected.

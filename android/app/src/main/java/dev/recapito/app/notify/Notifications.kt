@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.recapito.app.MainActivity
@@ -74,6 +76,7 @@ class Notifications(
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
             .setContentIntent(openMessage(m.id))
+            .addExtras(Bundle().apply { putString(MESSAGE_ID, m.id) })
             // Still posted, so nothing is missed: it just arrives without sound or vibration.
             .setSilent(quiet() && m.priority != MappedPriority.URGENT)
         for (action in actions(m, hidden)) when (action) {
@@ -120,11 +123,19 @@ class Notifications(
     fun cancelRevoked() = manager.cancel(REVOKED_ID)
 
     /** Messages of a pairing that has ended must not stay on the lock screen; the system also caps an app at 50 live notifications and silently drops later ones. */
-    fun cancelMessages() {
-        manager.activeNotifications
-            .filter { it.id != FOREGROUND_ID && it.id != REVOKED_ID }
-            .forEach { manager.cancel(it.tag, it.id) }
-    }
+    fun cancelMessages() = cancelWhere { it.id != FOREGROUND_ID && it.id != REVOKED_ID }
+
+    /**
+     * Clears the message notifications once the list has shown their messages. Launchers count the
+     * live notifications for the number on the app icon, so leaving them would keep it growing.
+     */
+    fun markAllRead() = cancelWhere { it.notification.channelId.orEmpty().startsWith(MESSAGE_CHANNEL_PREFIX) }
+
+    /** Clears the notification that shows message [id], if one does. */
+    fun markRead(id: String) = cancelWhere { it.notification.extras.getString(MESSAGE_ID) == id }
+
+    private fun cancelWhere(match: (StatusBarNotification) -> Boolean) =
+        manager.activeNotifications.filter(match).forEach { manager.cancel(it.tag, it.id) }
 
     fun postRevoked() {
         if (!canPost()) return
@@ -177,6 +188,10 @@ class Notifications(
         /** Pine from docs/brand/README.md, the accent of the status icon. */
         const val PINE = 0xFF185743.toInt()
         private const val SILENCE_CHANNEL = "silence"
+        private const val MESSAGE_CHANNEL_PREFIX = "messages_"
+
+        /** Extra that names the message a notification shows; a repeat replaces it with the newer one. */
+        private const val MESSAGE_ID = "dev.recapito.app.MESSAGE_ID"
 
         /** Scheme of the addresses that name a stored message inside the app's own intents. */
         const val MESSAGE_SCHEME = "recapito-message"
@@ -208,7 +223,7 @@ class Notifications(
             if (hideText) m.sourceName.ifBlank { "Recapito" } to "New message"
             else m.title.ifBlank { m.sourceName.ifBlank { "Recapito" } } to m.text
 
-        fun channelId(p: MappedPriority) = "messages_${p.wireName}"
+        fun channelId(p: MappedPriority) = "$MESSAGE_CHANNEL_PREFIX${p.wireName}"
 
         fun importance(p: MappedPriority) = when (p) {
             MappedPriority.MIN -> NotificationManager.IMPORTANCE_MIN

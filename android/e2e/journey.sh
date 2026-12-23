@@ -112,6 +112,7 @@ check "service reports Connected again without opening the app" contains "$(serv
 for id in $MISSED; do check "message $id posted exactly once" equals "$(post_count "$id")" 1; done
 $ADB shell am start -n $PKG/.MainActivity >/dev/null; sleep 2; dump; shot 05-recovered
 check "stored 4 messages exactly once each" equals "$(node_attr stored_count text)" "Stored messages: 4"
+check "showing the list cleared the message notifications, so the icon has no number" equals "$($ADB shell dumpsys notification --noredact | grep NotificationRecord | grep "pkg=$PKG" | grep -c 'channel=messages_')" 0
 
 # --- revoke from admin: Revoked, credential dropped, service and its notice gone ---
 $ADB shell input keyevent KEYCODE_HOME; sleep 1
