@@ -278,21 +278,17 @@ func (d dialect) parse(s string) Text {
 		case strings.IndexByte("*_~", c) >= 0:
 			n := runLen(s[i:], c)
 			mark := s[i : i+n]
-			names, known := d.marks[mark]
-			if !known {
-				i += n
-				continue
-			}
+			_, known := d.marks[mark]
 			prev, _ := utf8.DecodeLastRuneInString(s[:i])
 			next, _ := utf8.DecodeRuneInString(s[i+n:])
 			atStart, atEnd := i == 0, i+n == len(s)
 			inWord := !d.anywhere && n == 1
-			from, isOpen := open[mark]
-			switch {
-			case isOpen && !unicode.IsSpace(prev) && !(inWord && !atEnd && isWord(next)):
-				edits = append(edits, edit{start: from, end: from + n}, edit{start: i, end: i + n})
-				for _, name := range names {
-					styles = append(styles, rawStyle{name, from + n, i})
+			closes := !unicode.IsSpace(prev) && !(inWord && !atEnd && isWord(next))
+			pair := func(mark string, from, to int) {
+				w := len(mark)
+				edits = append(edits, edit{start: from, end: from + w}, edit{start: to, end: to + w})
+				for _, name := range d.marks[mark] {
+					styles = append(styles, rawStyle{name, from + w, to})
 				}
 				// A pair closes over whatever was opened inside it.
 				for m, at := range open {
@@ -300,7 +296,30 @@ func (d dialect) parse(s string) Text {
 						delete(open, m)
 					}
 				}
-			case !atEnd && !unicode.IsSpace(next) && !(inWord && !atStart && isWord(prev)):
+			}
+			one, two, three := strings.Repeat(string(c), 1), strings.Repeat(string(c), 2), strings.Repeat(string(c), 3)
+			from, isOpen := open[mark]
+			at1, open1 := open[one]
+			at2, open2 := open[two]
+			at3, open3 := open[three]
+			switch {
+			case closes && isOpen:
+				pair(mark, from, i)
+			case closes && n == 3 && open1 && open2:
+				// "**a *b***" ends both, the inner one first.
+				if at1 > at2 {
+					pair(one, at1, i)
+					pair(two, at2, i+1)
+				} else {
+					pair(two, at2, i)
+					pair(one, at1, i+2)
+				}
+			case closes && n < 3 && open3:
+				// "***a* b**" opened both; the part next to the text ends first.
+				delete(open, three)
+				pair(mark, at3+3-n, i)
+				open[three[n:]] = at3
+			case known && !atEnd && !unicode.IsSpace(next) && !(inWord && !atStart && isWord(prev)):
 				open[mark] = i
 			}
 			i += n

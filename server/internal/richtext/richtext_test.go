@@ -58,6 +58,10 @@ func TestDialects(t *testing.T) {
 		{"only marks", Discord, "# ", "# "},
 
 		{"markdown", Markdown, "**b** __b__ *i* [log](https://e.com/x_y_z)", "b b i log (https://e.com/x_y_z) {bold:b} {bold:b} {italic:i}"},
+		{"nested, one end", Markdown, "**bold *italic***", "bold italic {bold:bold italic} {italic:italic}"},
+		{"nested, one end, reversed", Discord, "*italic **bold***", "italic bold {italic:italic bold} {bold:bold}"},
+		{"nested, one start", Markdown, "***a* b**", "a b {bold:a b} {italic:a}"},
+		{"nested, one start, reversed", Markdown, "***a** b*", "a b {italic:a b} {bold:a}"},
 		{"markdown script link", Markdown, "[x](javascript:alert(1))", "[x](javascript:alert(1))"},
 		{"markdown list", Markdown, "* one\n* two", "* one\n* two"},
 		{"blank line ends mark", Markdown, "**a\n\nb**", "**a\n\nb**"},
@@ -96,7 +100,7 @@ func TestHostileInputIsBounded(t *testing.T) {
 		"tghtml":   func(s string) Text { x, _ := TelegramHTML(s); return x },
 	}
 	for name, parse := range parsers {
-		for _, unit := range []string{"*a ", "*a* ", "[", "[a](", "<", "<a", "`", "` ", "```", "``` ", "\\", "&", "&lt;", "_*~`", "<b>", "<b></i>", "<b>x</b>", "<!--", "<script>", "<script></script>", "<a href=https://e.com/>x</a>", "http://", "# a\n", "🔴*a*"} {
+		for _, unit := range []string{"*a ", "*a* ", "[", "[a](", "<", "<a", "`", "` ", "```", "``` ", "\\", "&", "&lt;", "_*~`", "***a* ", "**a *b*** ", "<b>", "<b></i>", "<b>x</b>", "<!--", "<script>", "<script></script>", "<a href=https://e.com/>x</a>", "http://", "# a\n", "🔴*a*"} {
 			in := strings.Repeat(unit, 1<<16/len(unit))
 			start := time.Now()
 			x := parse(in)
