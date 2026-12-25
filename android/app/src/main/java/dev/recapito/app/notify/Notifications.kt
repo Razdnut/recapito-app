@@ -154,11 +154,12 @@ class Notifications(
     /**
      * Clears the message notifications once the list has shown their messages. Launchers count the
      * live notifications for the number on the app icon, so leaving them would keep it growing.
+     * The messages stay unread in the list until they are opened or marked there.
      */
-    fun markAllRead() = cancelWhere { it.notification.channelId.orEmpty().startsWith(MESSAGE_CHANNEL_PREFIX) }
+    fun dismissAll() = cancelWhere { it.notification.channelId.orEmpty().startsWith(MESSAGE_CHANNEL_PREFIX) }
 
     /** Clears the notification that shows message [id], if one does. */
-    fun markRead(id: String) = cancelWhere { it.notification.extras.getString(MESSAGE_ID) == id }
+    fun dismiss(id: String) = cancelWhere { it.notification.extras.getString(MESSAGE_ID) == id }
 
     private fun cancelWhere(match: (StatusBarNotification) -> Boolean) =
         manager.activeNotifications.filter(match).forEach { manager.cancel(it.tag, it.id) }

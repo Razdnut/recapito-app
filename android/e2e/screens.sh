@@ -110,6 +110,11 @@ check "link not opened by showing the message" bash -c "! $ADB shell dumpsys act
 for _ in 1 2 3; do $ADB shell input keyevent KEYCODE_BACK; sleep 1; dump; [ -n "$(node_attr phone_button bounds)" ] && break; done
 check "back returns to the list" bash -c "[ -n \"\$(node_attr phone_button bounds)\" ]"
 
+# --- unread ---
+check "the opened message is read, the others are not" equals "$(node_attr unread_count text)" "Unread: 3"
+tap mark_all_read; sleep 1; dump
+check "mark all as read clears the count" equals "$(node_attr unread_count text)" ""
+
 # --- This phone ---
 tap phone_button; sleep 1; dump; shot 07-phone; cp "$OUT/ui.xml" "$OUT/x-phone.xml"
 has_text() { dump; [ -n "$(node_attr "$1" bounds)" ]; }

@@ -110,6 +110,20 @@ class RecapitoApp : Application() {
     /** Set when the last unpair could not remove the credential from the phone; cleared by the next attempt. */
     val unpairFailure = MutableStateFlow<String?>(null)
 
+    /** Opening a message reads it, together with the repeats that share its row. */
+    fun markRead(id: String) = changeStore {
+        val source = store.get(id)?.integrationId ?: return@changeStore
+        val row = groupRepeats(store.query("", source, SqlMessageStore.MAX_ROWS)).firstOrNull { g -> g.messages.any { it.id == id } }
+        store.markRead(row?.messages.orEmpty().map { it.id })
+    }
+
+    fun markAllRead(integrationId: String?, upToCursor: Long) = changeStore { store.markAllRead(integrationId, upToCursor) }
+
+    // A failed write leaves the messages marked unread, which the list shows; there is nothing else to undo.
+    private fun changeStore(block: () -> Unit) {
+        scope.launch(Dispatchers.IO) { runCatching(block) }
+    }
+
     private val stateFile by lazy { getSharedPreferences("recapito_state", MODE_PRIVATE) }
 
     /** Old messages may remain after an unpair; recorded on disk so a restart still offers [retryCleanup]. */

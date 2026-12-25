@@ -115,4 +115,45 @@ class MessageQueryInstrumentedTest {
         assertEquals(notices, s.get("msg_6")!!.notices)
         assertEquals(styles, s.get("msg_6")!!.styles)
     }
+
+    // Version 0.13.0 shipped database version 4. Its messages were all seen before unread existed.
+    @Test fun anUpdateLeavesTheOldMessagesReadAndMarksNewOnes() {
+        val path = ctx.getDatabasePath(db)
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { old ->
+            old.execSQL("CREATE TABLE messages(id TEXT PRIMARY KEY, cursor INTEGER NOT NULL, integration_id TEXT NOT NULL, protocol TEXT NOT NULL, source_name TEXT NOT NULL, received_at TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, priority TEXT NOT NULL, original_priority TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', click_url TEXT NOT NULL DEFAULT '', icon_url TEXT NOT NULL DEFAULT '', notices TEXT NOT NULL DEFAULT '', styles TEXT NOT NULL DEFAULT '')")
+            old.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
+            old.execSQL("INSERT INTO messages(id,cursor,integration_id,protocol,source_name,received_at,title,text,priority) VALUES('old4',4,'kuma','ntfy','Uptime Kuma','2026-12-25T08:00:00Z','Old title','Old text','high')")
+            old.version = 4
+        }
+        val s = SqlMessageStore(ctx, db)
+        assertEquals("Old title", s.get("old4")!!.title)
+        assertEquals(0, s.unreadCount(null))
+        s.insert(m(5, "kuma", "Uptime Kuma", "New"))
+        assertEquals(listOf("msg_5"), s.query("", null, 50).filter { it.unread }.map { it.id })
+    }
+
+    @Test fun readingOneMessageLeavesTheOthersUnreadAcrossARestart() {
+        val s = filled()
+        val before = s.version.value
+        s.markRead(listOf("msg_1"))
+        s.markRead(listOf("msg_1", "nope"))
+        assertEquals(before + 1, s.version.value)
+        s.close()
+        val again = SqlMessageStore(ctx, db)
+        assertEquals(false, again.get("msg_1")!!.unread)
+        assertEquals(3, again.unreadCount(null))
+        assertEquals(1, again.unreadCount("kuma"))
+    }
+
+    @Test fun markingAllReadKeepsToTheSourceAndToWhatWasOnScreen() {
+        val s = filled()
+        s.markAllRead("kuma", 1)
+        assertEquals(listOf("msg_4", "msg_3", "msg_2"), s.query("", null, 50).filter { it.unread }.map { it.id })
+        s.markAllRead(null, 3)
+        assertEquals(listOf("msg_4"), s.query("", null, 50).filter { it.unread }.map { it.id })
+        // Delivered again by the server: still read.
+        s.insert(m(1, "kuma", "Uptime Kuma", "Gitea is down"))
+        assertEquals(1, s.unreadCount(null))
+    }
 }

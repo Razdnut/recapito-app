@@ -293,12 +293,15 @@ fun dayLabel(day: LocalDate?, today: LocalDate = LocalDate.now()): String {
 
 private fun priorityWord(p: MappedPriority): String? = if (p == MappedPriority.DEFAULT) null else p.wireName
 
-/** A row of at least 72 dp: time, then title, at most two lines of text, and the source with the priority word. */
+/**
+ * A row of at least 72 dp: time, then title, at most two lines of text, and the source with the priority word.
+ * An unread one stands in a frame, with its title and time in bold.
+ */
 @Composable
-fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = "", count: Int = 1, onClick: (() -> Unit)? = null) {
+fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = "", count: Int = 1, unread: Boolean = m.unread, onClick: (() -> Unit)? = null) {
     val c = Recapito.colors
     val urgent = m.priority == MappedPriority.URGENT
-    val bold = urgent || m.priority == MappedPriority.HIGH
+    val bold = unread || urgent || m.priority == MappedPriority.HIGH
     val muted = m.priority == MappedPriority.MIN
     val time = parse(m.receivedAt)?.format(timeFormat).orEmpty()
     val title = m.title.ifBlank { m.sourceName }
@@ -308,20 +311,21 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
     val repeated = if (count > 1) "×$count" else null
     val meta = listOfNotNull(m.sourceName.ifBlank { null }, word, repeated).joinToString(" · ")
     // TalkBack reads time, title, priority, source, whatever the visual order.
-    val spoken = listOfNotNull(time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null },
+    val spoken = listOfNotNull(if (unread) "Unread" else null, time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null },
         if (count > 1) "repeated $count times" else null).joinToString(", ")
     val mark = c.warnContainer
     val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     val look = Recapito.look
     // Filled rows are inset and rounded, so they need no rule below them.
-    val fill = if (look.cards) MaterialTheme.colorScheme.surfaceContainer else if (look.fillUrgent && urgent) c.warnContainer else null
-    val block = if (fill == null) Modifier else Modifier.padding(vertical = Spacing.xs).clip(ControlShape).background(fill)
+    val fill = if (look.fillUrgent && urgent) c.warnContainer else if (look.cards || unread) MaterialTheme.colorScheme.surfaceContainer else null
+    val frame = if (unread) Modifier.border(2.dp, if (urgent) c.warn else MaterialTheme.colorScheme.primary, ControlShape) else Modifier
+    val block = if (fill == null) Modifier else Modifier.padding(vertical = Spacing.xs).clip(ControlShape).background(fill).then(frame)
     Column(modifier.fillMaxWidth().then(block).then(tap).semantics(mergeDescendants = true) { contentDescription = spoken }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 72.dp)) {
             if (urgent) Box(Modifier.width(3.dp).fillMaxHeight().background(c.warn))
             Row(Modifier.padding(vertical = Spacing.m).padding(
                 start = if (urgent) Spacing.m - 3.dp else if (fill != null) Spacing.m else 0.dp, end = if (fill != null) Spacing.m else 0.dp)) {
-                Text(time, style = monoStyle(13, if (urgent) FontWeight.Bold else FontWeight.Normal),
+                Text(time, style = monoStyle(13, if (urgent || unread) FontWeight.Bold else FontWeight.Normal),
                     color = accent, modifier = Modifier.widthIn(min = 44.dp).padding(end = Spacing.m))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(highlighted(title, highlight, mark), style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (bold) FontWeight.Bold else if (m.priority == MappedPriority.LOW || muted) FontWeight.Normal else FontWeight.Medium),
@@ -335,6 +339,6 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
             }
         }
         val line = MaterialTheme.colorScheme.outlineVariant
-        if (look.rule == RuleStyle.Dashed) DashedRule(line, 1.dp) else if (fill == null) HorizontalDivider(color = line, thickness = 1.dp)
+        if (unread) Unit else if (look.rule == RuleStyle.Dashed) DashedRule(line, 1.dp) else if (fill == null) HorizontalDivider(color = line, thickness = 1.dp)
     }
 }
