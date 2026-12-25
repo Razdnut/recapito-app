@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -104,7 +106,7 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
     val known = (sources as? Read.Ok)?.value.orEmpty()
     // A source whose messages are all gone has no tab any more; the list then falls back to all.
     val current = known.firstOrNull { it.integrationId == selected }?.integrationId
-    val list by rememberRead(Triple(version, current, retry)) { app.store.query("", current, ListLimit) to app.store.count() }
+    val list by rememberRead(Triple(version, current, retry)) { Triple(app.store.query("", current, ListLimit), app.store.count(), app.store.unreadCount(current)) }
     val c = Recapito.colors
     Column(Modifier.fillMaxSize()) {
         TopBar(actions = {
@@ -126,11 +128,10 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
                 Read.Loading -> Unit
                 is Read.Failed -> ReadFailed(r.cause, { retry++ }, "list")
                 is Read.Ok -> {
-                    val (messages, total) = r.value
+                    val (messages, total, unread) = r.value
                     val today = remember(messages) { java.time.LocalDate.now() }
                     val byDay = remember(messages) { groupRepeats(messages).groupBy { dayOf(it.latest) } }
-                    Text("Stored messages: $total", style = monoStyle(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("stored_count"))
+                    ListSummary(total, unread) { app.markAllRead(current, messages.first().cursor) }
                     LazyColumn(Modifier.weight(1f).testTag("recent_list")) {
                         if (messages.isEmpty()) item {
                             Column(Modifier.padding(vertical = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -141,12 +142,26 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
                         }
                         byDay.forEach { (day, group) ->
                             item(key = "day-${day ?: "none"}") { DayHeader(dayLabel(day, today)) }
-                            items(group, key = { it.latest.id }) { r -> MessageRow(r.latest, count = r.count, onClick = { onOpen(r.latest.id) }) }
+                            items(group, key = { it.latest.id }) { r -> MessageRow(r.latest, count = r.count, unread = r.unread, onClick = { onOpen(r.latest.id) }) }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** The counts above the list and, while something in it is unread, the button that marks it all as read. */
+@Composable
+private fun ListSummary(total: Int, unread: Int, onMarkAll: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Column(Modifier.weight(1f)) {
+            Text("Stored messages: $total", style = monoStyle(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("stored_count"))
+            if (unread > 0) Text("Unread: $unread", style = monoStyle(12, FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag("unread_count"))
+        }
+        if (unread > 0) SecondaryButton("Mark all as read", onMarkAll, Modifier.testTag("mark_all_read"))
     }
 }
 

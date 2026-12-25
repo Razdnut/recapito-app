@@ -37,6 +37,16 @@ interface MessageStore {
     /** Sources with stored messages, the most recently active first. */
     fun sources(): List<SourceCount>
     fun get(id: String): Message?
+
+    /** How many messages are unread, in one source or, with null, in all. A message is unread from [insert] on. */
+    fun unreadCount(integrationId: String?): Int
+    fun markRead(ids: Collection<String>)
+
+    /**
+     * Marks as read what a list had on screen: the messages of [integrationId], or of every source,
+     * up to [upToCursor]. One that arrived after the list was drawn stays unread.
+     */
+    fun markAllRead(integrationId: String?, upToCursor: Long)
     fun lastContact(): Long
     fun setLastContact(millis: Long)
 }

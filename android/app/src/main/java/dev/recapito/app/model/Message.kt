@@ -49,6 +49,8 @@ data class Message(
     val notices: List<String> = emptyList(),
     /** Bold, italic and the like in [text]; the text itself holds no marks. */
     val styles: List<StyledRange> = emptyList(),
+    /** Kept by this phone alone: the store sets it on arrival, and the server knows nothing of it. */
+    val unread: Boolean = false,
 ) {
     companion object {
         /** "ntfy 5", "gotify 8" or, when the sender typed an alias, "ntfy urgent (5)"; empty for formats without priority. */

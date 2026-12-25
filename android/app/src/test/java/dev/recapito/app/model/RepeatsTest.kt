@@ -15,6 +15,12 @@ class RepeatsTest {
     @Test fun anotherSourceInBetweenDoesNotBreakTheRun() =
         assertEquals(listOf("c" to 2, "x" to 1), shape(m("c", "10:00:00"), m("x", "09:50:00", source = "i2"), m("a", "09:40:00")))
 
+    @Test fun oneUnreadRepeatMakesTheRowUnread() {
+        val row = listOf(m("b", "09:10:00").copy(unread = true), m("a", "08:20:00"))
+        assertEquals(listOf(true), groupRepeats(row).map { it.unread })
+        assertEquals(listOf(false), groupRepeats(row.map { it.copy(unread = false) }).map { it.unread })
+    }
+
     @Test fun aLongGapOrOtherTextStartsAnew() =
         assertEquals(listOf("c" to 1, "b" to 1, "a" to 1),
             shape(m("c", "10:00:00"), m("b", "09:59:00", text = "ok"), m("a", "08:00:00")))

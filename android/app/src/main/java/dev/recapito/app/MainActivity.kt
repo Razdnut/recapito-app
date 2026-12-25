@@ -242,12 +242,14 @@ class MainActivity : ComponentActivity() {
         val route = stack.last()
         val back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         BackHandler(enabled = stack.size > 1) { back() }
-        // Everything the list shows counts as read. A tapped notification is about to replace the list
+        // The list shows what the notifications say, so they go; unread messages stay marked in it. A tapped notification is about to replace the list
         // with its own message, and the others were not looked at.
-        if (route == "messages") WhileShown { if (openMessage == null) app.notifications.markAllRead() }
-        val leaveList = { to: String -> app.notifications.markAllRead(); stack.add(to) }
+        if (route == "messages") WhileShown { if (openMessage == null) app.notifications.dismissAll() }
+        val leaveList = { to: String -> app.notifications.dismissAll(); stack.add(to) }
         if (route.startsWith("message:")) androidx.compose.runtime.LaunchedEffect(route) {
-            app.notifications.markRead(route.removePrefix("message:"))
+            val id = route.removePrefix("message:")
+            app.notifications.dismiss(id)
+            app.markRead(id)
         }
         when {
             route == "search" -> SearchScreen(app, { back() }) { stack.add("message:$it") }
