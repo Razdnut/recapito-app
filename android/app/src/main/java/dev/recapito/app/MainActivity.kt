@@ -103,6 +103,9 @@ class MainActivity : ComponentActivity() {
                         // A link or scan only prefills the form; once paired its values are spent.
                         if (isPaired) linkServer = ""
                     }
+                    // First, so everything else is drawn over it.
+                    val snow by app.settings.snow.collectAsState()
+                    if (snow && inSnowSeason(LocalDate.now())) Snow()
                     if (isPaired) StatusScreen() else PairScreen()
                 }
             }

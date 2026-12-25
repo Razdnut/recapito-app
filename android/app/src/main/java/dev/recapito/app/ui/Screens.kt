@@ -286,6 +286,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val hide by app.settings.hideNotificationText.collectAsState()
     val unpairFailure by app.unpairFailure.collectAsState()
     val look by app.settings.look.collectAsState()
+    val snow by app.settings.snow.collectAsState()
     val muted by app.settings.mutedSources.collectAsState()
     val quiet by app.settings.quietHours.collectAsState()
     val silenceAlerts by app.settings.silenceAlerts.collectAsState()
@@ -348,6 +349,9 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
             for (l in Look.entries) LookRow(l, l == look, { app.settings.setLook(l) }, Modifier.testTag("theme_${l.id}"))
             Text("Light or dark follows the phone's setting.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = Spacing.s))
+            if (inSnowSeason(java.time.LocalDate.now())) {
+                SwitchRow("Snow", "Falls behind the screens until 6 January.", snow, { app.settings.setSnow(it) }, Modifier.testTag("snow_switch"))
+            }
 
             SectionTitle("Battery")
             Column(Modifier.testTag("battery_findings")) {

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Integration, Message, Sample, Settings } from "./api";
+import { Snow } from "./Snow";
 import { savedTheme } from "./theme";
 
 interface Call {
@@ -286,6 +287,36 @@ describe("appearance and version", () => {
     await user.click(screen.getByRole("radio", { name: /^Airmail/ }));
     expect(document.documentElement.dataset.theme).toBe("airmail");
     expect(savedTheme()).toBe("airmail");
+  });
+
+  it("offers snow in season only, and stops it when switched off", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 25) });
+    try {
+      fakeServer({ loggedIn: true });
+      const user = userEvent.setup();
+      const page = (
+        <>
+          <Snow />
+          <App />
+        </>
+      );
+      const { container, unmount } = render(page);
+      await user.click(await screen.findByRole("link", { name: "Settings" }));
+      expect(container.querySelector("canvas")).not.toBeNull();
+      await user.click(screen.getByRole("checkbox", { name: /^Snow/ }));
+      expect(container.querySelector("canvas")).toBeNull();
+      await user.click(screen.getByRole("checkbox", { name: /^Snow/ }));
+      expect(container.querySelector("canvas")).not.toBeNull();
+      unmount();
+
+      vi.setSystemTime(new Date(2027, 0, 7));
+      const later = render(page);
+      await screen.findByRole("radio", { name: /^Register/ });
+      expect(later.container.querySelector("canvas")).toBeNull();
+      expect(screen.queryByRole("checkbox", { name: /^Snow/ })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("falls back to the default when the stored theme is unknown or storage is blocked", () => {
