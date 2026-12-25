@@ -1,5 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, type Settings } from "./api";
+import { chooseSnow, useSnowChoice } from "./Snow";
+import { inSnowSeason } from "./snowfall";
 import { chooseTheme, savedTheme, THEMES } from "./theme";
 import { errorText } from "./ui";
 
@@ -42,6 +44,7 @@ function changes(form: Form, saved: Settings): Partial<Settings> | string {
 
 function Appearance() {
   const [theme, setTheme] = useState(savedTheme);
+  const snow = useSnowChoice();
   return (
     <section className="card" aria-label="Appearance">
       <h2>Appearance</h2>
@@ -66,6 +69,14 @@ function Appearance() {
           </label>
         ))}
       </fieldset>
+      {inSnowSeason(new Date()) && (
+        <label className="check">
+          <input type="checkbox" checked={snow} onChange={(e) => chooseSnow(e.target.checked)} />
+          <span>
+            Snow <span className="muted">Falls behind the page until 6 January</span>
+          </span>
+        </label>
+      )}
     </section>
   );
 }

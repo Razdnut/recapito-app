@@ -25,6 +25,16 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
         chosen.value = value
     }
 
+    private val snowing = MutableStateFlow(prefs.getBoolean(SNOW, true))
+
+    /** Whether snow falls behind the screens in its season. */
+    val snow: StateFlow<Boolean> = snowing
+
+    fun setSnow(value: Boolean) {
+        prefs.edit().putBoolean(SNOW, value).apply()
+        snowing.value = value
+    }
+
     private val hideText = MutableStateFlow(prefs.getBoolean(HIDE_TEXT, false))
 
     /** When true, notifications name the source but carry neither the title nor the text of the message. */
@@ -77,6 +87,7 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
 
     private companion object {
         const val LOOK = "look"
+        const val SNOW = "snow"
         const val SILENCE = "silence_alerts"
         const val SILENCE_SEEN = "silence_seen_"
         const val QUIET = "quiet_hours"
