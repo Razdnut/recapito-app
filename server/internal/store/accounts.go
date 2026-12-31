@@ -333,15 +333,17 @@ type Device struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSeenAt time.Time  `json:"last_seen_at"`
 	RevokedAt  *time.Time `json:"-"`
+	// CanCreateIntegrations is the one thing beyond reading a phone may do, and only when the admin allows it.
+	CanCreateIntegrations bool `json:"can_create_integrations"`
 }
 
-const deviceCols = "id, name, platform, created_at, last_seen_at, revoked_at"
+const deviceCols = "id, name, platform, created_at, last_seen_at, revoked_at, can_create_integrations"
 
 func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var created, seen int64
 	var rev sql.NullInt64
-	if err := row.Scan(&d.ID, &d.Name, &d.Platform, &created, &seen, &rev); err != nil {
+	if err := row.Scan(&d.ID, &d.Name, &d.Platform, &created, &seen, &rev, &d.CanCreateIntegrations); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Device{}, ErrNotFound
 		}
@@ -439,6 +441,23 @@ func (s *Store) Devices(ctx context.Context) ([]Device, error) {
 func (s *Store) TouchDevice(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, "UPDATE devices SET last_seen_at = ? WHERE id = ? AND revoked_at IS NULL", s.nowMS(), id)
 	return err
+}
+
+// SetDeviceCanCreate allows or stops a phone creating integrations.
+func (s *Store) SetDeviceCanCreate(ctx context.Context, id string, allowed bool) (Device, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Device{}, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE devices SET can_create_integrations = ? WHERE id = ? AND revoked_at IS NULL", allowed, id); err != nil {
+		return Device{}, err
+	}
+	d, err := scanDevice(tx.QueryRowContext(ctx, "SELECT "+deviceCols+" FROM devices WHERE id = ? AND revoked_at IS NULL", id))
+	if err != nil {
+		return Device{}, err
+	}
+	return d, tx.Commit()
 }
 
 // RevokeDevice ends a device credential at once.

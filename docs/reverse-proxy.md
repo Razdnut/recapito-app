@@ -147,14 +147,15 @@ The blueprint sets `sso-enabled: false`. Senders, phones and ntfy subscribers ca
 
 If you want Pangolin's sign-in in front of the web app, leave it on and let phones and senders past it with rules. Open the resource's **Rules** tab, turn on **Enable Rules**, and add one rule for each path below, with action **Bypass Auth** and match type **Path**.
 
-The Android app needs all four of these. Without them, webhooks can work while pairing fails, because the app gets Pangolin's sign-in instead of Recapito.
+The Android app needs the first four of these, and the last one to create integrations from the phone. Without them, webhooks can work while pairing fails, because the app gets Pangolin's sign-in instead of Recapito.
 
 | Path | Used for |
 | --- | --- |
 | `/api/v1/devices/pair` | Pairing |
 | `/api/v1/messages` | Fetching messages |
 | `/api/v1/events/stream` | Real-time notifications |
-| `/api/v1/device/me` | Unpairing the phone |
+| `/api/v1/device/me` | Unpairing the phone, and checking whether it may create integrations |
+| `/api/v1/device/integrations` | Creating integrations from the phone |
 
 Add only the senders you use:
 

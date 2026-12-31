@@ -222,6 +222,11 @@ func (s *Server) handleCreateIntegration(w http.ResponseWriter, r *http.Request)
 	if _, ok := s.adminAuth(w, r, true); !ok {
 		return
 	}
+	s.createIntegration(w, r)
+}
+
+// createIntegration serves the admin and the phones the admin allows; the caller has checked which.
+func (s *Server) createIntegration(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name     string `json:"name"`
 		Protocol string `json:"protocol"`
@@ -340,6 +345,28 @@ func (s *Server) handlePairingToken(w http.ResponseWriter, r *http.Request) {
 		"server_url": server, "pairing_token": tok, "expires_at": exp,
 		"qr_payload": "recapito://pair?" + q.Encode(),
 	})
+}
+
+func (s *Server) handleUpdateDevice(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.adminAuth(w, r, true); !ok {
+		return
+	}
+	var in struct {
+		CanCreateIntegrations *bool `json:"can_create_integrations"`
+	}
+	if !readJSON(w, r, adminBodyLimit, &in) {
+		return
+	}
+	if in.CanCreateIntegrations == nil {
+		s.storeError(w, "update device", store.ErrInvalid)
+		return
+	}
+	d, err := s.st.SetDeviceCanCreate(r.Context(), r.PathValue("id"), *in.CanCreateIntegrations)
+	if err != nil {
+		s.storeError(w, "update device", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"device": d})
 }
 
 func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {

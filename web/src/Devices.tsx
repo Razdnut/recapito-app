@@ -42,6 +42,16 @@ export function Devices() {
     }
   }
 
+  async function allowCreating(id: string, allowed: boolean) {
+    setError("");
+    try {
+      await api.allowCreating(id, allowed);
+      await load();
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   const expired = pairing ? new Date(pairing.expires_at).getTime() <= Date.now() : false;
   return (
     <>
@@ -71,6 +81,7 @@ export function Devices() {
       </section>
 
       <h2>Paired phones</h2>
+      <p className="muted">A phone reads messages. Tick Can create to let one also add integrations from the app and see their new credentials.</p>
       {devices === null && !error ? (
         <p>Loading…</p>
       ) : devices && devices.length === 0 ? (
@@ -81,9 +92,10 @@ export function Devices() {
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Paired</th>
+                <th className="wide-only">Paired</th>
                 <th>Last seen</th>
                 <th>Connection</th>
+                <th>Can create</th>
                 <th />
               </tr>
             </thead>
@@ -91,9 +103,19 @@ export function Devices() {
               {devices.map((d) => (
                 <tr key={d.id}>
                   <td>{d.name}</td>
-                  <td>{when(d.created_at)}</td>
+                  <td className="wide-only">{when(d.created_at)}</td>
                   <td>{when(d.last_seen_at)}</td>
                   <td>{d.connected ? "Connected" : "Offline"}</td>
+                  <td>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={d.can_create_integrations}
+                        onChange={(e) => allowCreating(d.id, e.target.checked)}
+                        aria-label={`Let ${d.name} create integrations`}
+                      />
+                    </label>
+                  </td>
                   <td>
                     {confirm === d.id ? (
                       <>

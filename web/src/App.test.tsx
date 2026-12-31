@@ -23,6 +23,7 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
   const messages = opts.messages ?? [];
   let settings = opts.settings ?? { retention_hours: 168, max_storage_bytes: 268435456 };
   let n = 0;
+  let canCreate = false;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const mk = (name: string, protocol: Integration["protocol"], topic?: string): Integration => ({
     id: `int_${++n}`, name, protocol, topic, enabled: true, credential_hint: "ab12", created_at: "2026-12-21T08:00:00Z",
@@ -67,8 +68,12 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
       return json(200, settings);
     }
     if (path.startsWith("/api/v1/messages")) return json(200, { messages, has_more: false });
-    if (path === "/api/v1/admin/devices") return json(200, { devices: [{ id: "dev_1", name: "Pixel 9", platform: "android", created_at: "2026-12-21T08:00:00Z", last_seen_at: "2026-12-21T08:05:00Z", connected: true }] });
+    if (path === "/api/v1/admin/devices") return json(200, { devices: [{ id: "dev_1", name: "Pixel 9", platform: "android", created_at: "2026-12-21T08:00:00Z", last_seen_at: "2026-12-21T08:05:00Z", connected: true, can_create_integrations: canCreate }] });
     if (path === "/api/v1/admin/devices/pairing-token") return json(201, { server_url: "https://push.example.com", pairing_token: "rcp_pair_CODE", expires_at: "2099-01-01T00:00:00Z", qr_payload: "recapito://pair?server=https%3A%2F%2Fpush.example.com&token=rcp_pair_CODE" });
+    if (path === "/api/v1/admin/devices/dev_1" && method === "PATCH") {
+      canCreate = body.can_create_integrations;
+      return json(200, { device: {} });
+    }
     if (path === "/api/v1/admin/devices/dev_1" && method === "DELETE") return new Response(null, { status: 204 });
     return json(404, { error: { code: "not_found", message: "Not found." } });
   });
@@ -274,6 +279,19 @@ describe("phones", () => {
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Confirm revoke Pixel 9" }));
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/v1/admin/devices/dev_1"));
+  });
+
+  it("lets a phone create integrations only once marked", async () => {
+    const { calls } = fakeServer({ loggedIn: true });
+    const user = userEvent.setup();
+    window.location.hash = "/phones";
+    render(<App />);
+    const box = (await screen.findByRole("checkbox", { name: "Let Pixel 9 create integrations" })) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    await user.click(box);
+    await waitFor(() => expect(box.checked).toBe(true));
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch).toMatchObject({ path: "/api/v1/admin/devices/dev_1", csrf: "csrf-1", body: { can_create_integrations: true } });
   });
 });
 

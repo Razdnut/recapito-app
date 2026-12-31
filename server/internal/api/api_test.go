@@ -215,6 +215,53 @@ func wantStatus(t *testing.T, what string, r resp, want int) {
 	}
 }
 
+// Intent: a phone creates integrations only while the admin allows that phone, and gains nothing else by it.
+func TestPhoneCreatesIntegrationsOnlyWhenAllowed(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	id, dev := e.pairDevice(a, "Pixel")
+	_, other := e.pairDevice(a, "Tablet")
+	create := func(tok, topic string) resp {
+		return e.do(req{method: "POST", path: "/api/v1/device/integrations", bearer: tok, body: map[string]string{"name": "Kuma", "protocol": "ntfy", "topic": topic}})
+	}
+	allow := func(v any) resp {
+		return e.do(a.req("PATCH", "/api/v1/admin/devices/"+id, map[string]any{"can_create_integrations": v}))
+	}
+	allowed := func(tok string) any {
+		return e.do(req{method: "GET", path: "/api/v1/device/me", bearer: tok}).json(t)["device"].(map[string]any)["can_create_integrations"]
+	}
+
+	wantStatus(t, "a new phone", create(dev, "alerts"), 403)
+	if got := allowed(dev); got != false {
+		t.Errorf("a new phone is told %v, want false", got)
+	}
+	wantStatus(t, "a phone allowing itself", e.do(req{method: "PATCH", path: "/api/v1/admin/devices/" + id, bearer: dev, body: map[string]bool{"can_create_integrations": true}}), 401)
+	wantStatus(t, "allow without the CSRF token", e.do(req{method: "PATCH", path: "/api/v1/admin/devices/" + id, cookie: a.cookie, body: map[string]bool{"can_create_integrations": true}}), 403)
+	wantStatus(t, "allow without a value", allow(nil), 400)
+	wantStatus(t, "allow an unknown phone", e.do(a.req("PATCH", "/api/v1/admin/devices/dev_none", map[string]bool{"can_create_integrations": true})), 404)
+	wantStatus(t, "allow", allow(true), 200)
+	if got := allowed(dev); got != true {
+		t.Errorf("an allowed phone is told %v, want true", got)
+	}
+
+	r := create(dev, "alerts")
+	wantStatus(t, "an allowed phone", r, 201)
+	cred, _ := r.json(t)["credential"].(string)
+	wantStatus(t, "publishing with the new credential", e.ingest(cred, "t", "x"), 201)
+	wantStatus(t, "a topic the server keeps for itself", create(dev, "api"), 400)
+	wantStatus(t, "another phone", create(other, "alerts"), 403)
+	wantStatus(t, "a source credential", create(cred, "alerts"), 401)
+	wantStatus(t, "the allowed phone on the admin list", e.do(req{method: "GET", path: "/api/v1/admin/integrations", bearer: dev}), 401)
+	wantStatus(t, "the allowed phone publishing", e.ingest(dev, "t", "x"), 401)
+
+	wantStatus(t, "stop allowing", allow(false), 200)
+	wantStatus(t, "a phone no longer allowed", create(dev, "alerts"), 403)
+	wantStatus(t, "allow again", allow(true), 200)
+	wantStatus(t, "revoke", e.do(a.req("DELETE", "/api/v1/admin/devices/"+id, nil)), 204)
+	wantStatus(t, "a revoked phone", create(dev, "alerts"), 401)
+	wantStatus(t, "allow a revoked phone", allow(true), 404)
+}
+
 // Intent: "random write-only source credentials; separate revocable phone credentials" - no credential class works as another.
 func TestCredentialIsolation(t *testing.T) {
 	e := newEnv(t, nil)

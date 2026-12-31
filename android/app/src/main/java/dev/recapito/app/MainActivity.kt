@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else openNotificationSettings()
         }
-        // Back stack as plain strings so it survives rotation: "messages", "search", "phone", "message:<id>".
+        // Back stack as plain strings so it survives rotation: "messages", "search", "phone", "new", "message:<id>".
         val stack = rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
             mutableStateListOf("messages")
         }
@@ -253,9 +253,10 @@ class MainActivity : ComponentActivity() {
         }
         when {
             route == "search" -> SearchScreen(app, { back() }) { stack.add("message:$it") }
+            route == "new" -> NewIntegrationScreen(app) { back() }
             route == "phone" -> PhoneScreen(app, canPost, { back() }, ::openNotificationSettings)
             route.startsWith("message:") -> DetailScreen(app, route.removePrefix("message:")) { back() }
-            else -> MessagesScreen(app, canPost, allow, { leaveList("search") }, { leaveList("phone") }) { leaveList("message:$it") }
+            else -> MessagesScreen(app, canPost, allow, { leaveList("search") }, { leaveList("phone") }, { leaveList("new") }) { leaveList("message:$it") }
         }
     }
 

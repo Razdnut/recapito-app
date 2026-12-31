@@ -11,7 +11,12 @@ import dev.recapito.app.data.SqlMessageStore
 import dev.recapito.app.data.Credentials
 import dev.recapito.app.data.VaultUnavailableException
 import dev.recapito.app.net.Backoff
+import dev.recapito.app.net.CreationAccess
 import dev.recapito.app.net.HttpApi
+import dev.recapito.app.net.UnauthorizedException
+import dev.recapito.app.model.SourceProtocol
+import dev.recapito.app.ui.CreationState
+import dev.recapito.app.ui.creationFailure
 import dev.recapito.app.model.groupRepeats
 import dev.recapito.app.notify.Notifications
 import dev.recapito.app.notify.silentSources
@@ -32,7 +37,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -87,6 +94,41 @@ class RecapitoApp : Application() {
                 is PairOutcome.Failed -> pairing.value = PairingState.Failed(r.message)
             }
         }
+    }
+
+    /** The integration being created; here, not in the screen, because its credential is answered only once. */
+    val creation = MutableStateFlow<CreationState>(CreationState.Idle)
+    private var creationJob: Job? = null
+
+    private suspend fun api() = withContext(Dispatchers.IO) { vault.load() }?.let { HttpApi(it.serverUrl, it.deviceToken) } ?: throw UnauthorizedException()
+
+    suspend fun creationAccess(): CreationAccess = api().creationAccess()
+
+    @Synchronized
+    fun startCreation(name: String, protocol: SourceProtocol, topic: String) {
+        if (tearingDown || creationJob?.isActive == true) return
+        creation.value = CreationState.Creating
+        creationJob = scope.launch {
+            val end = try {
+                CreationState.Created(api().createIntegration(name.trim(), protocol, topic))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CreationState.Failed(creationFailure(e, sent = true))
+            }
+            synchronized(this@RecapitoApp) { if (isActive) creation.value = end }
+        }
+    }
+
+    fun finishCreation() { creation.value = CreationState.Idle }
+
+    fun dropCreationFailure() = creation.update { if (it is CreationState.Failed) CreationState.Idle else it }
+
+    // What was created belongs to the pairing that ends.
+    @Synchronized
+    private fun forgetCreation() {
+        creationJob?.cancel()
+        creation.value = CreationState.Idle
     }
 
     /** Starts the foreground service; if Android refuses (app in the background), keeps the connection in the process. */
@@ -188,6 +230,7 @@ class RecapitoApp : Application() {
             tearingDown = true
         }
         unpairFailure.value = null
+        forgetCreation()
         scope.launch {
             try {
                 // A failed cleanup is not an unpair failure: the credential is gone and the pair screen
@@ -217,6 +260,7 @@ class RecapitoApp : Application() {
             // The server rejected this credential for good; keeping it would make every launch and
             // every boot retry it.
             runCatching { vault.clear() }
+            forgetCreation()
             runCatching { notifications.cancelMessages() }
             notifications.postRevoked()
         }

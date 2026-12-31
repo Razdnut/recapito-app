@@ -14,7 +14,7 @@
 | Admin password and session | Admin web app and API; mutations also require the session's CSRF token | Sign out of one session, or run `set-admin-password` for the same username to reset the password and end all sessions. |
 | Integration credential or URL | Publishing for one integration. An ntfy credential also reads its own topic. | Rotate the credential in the integration screen and update every sender. Disable an integration to pause it. |
 | Pairing code | Creating one device within ten minutes | Keep it private and let unused codes expire. Revoke any device created with a code that was exposed. |
-| Device token | Reading retained messages and events through the private API | Revoke the device on the **Phones** page. Active streams close and future requests need a new token. |
+| Device token | Reading retained messages and events through the private API, and creating integrations if you ticked **Can create** for that phone | Revoke the device on the **Phones** page. Active streams close and future requests need a new token. |
 
 Source and device credentials are returned only when issued, not in list APIs. A webhook rotation changes the URL as well as the credential. Treat the full webhook address, any copy of a pairing QR code, and test requests with live credentials as secrets.
 
