@@ -202,9 +202,9 @@ How long messages are kept (7 days) and how much space they use (256 MiB) are se
 
 | Format | What Recapito accepts | Evidence and limits |
 | --- | --- | --- |
-| **ntfy** | Text or JSON publish, plus polling and streaming on `/{topic}/json` | Fixtures from ntfy **2.38.4**. Attachments, delays and actions are noted in the message, not carried out. No ntfy SSE/raw/WebSocket endpoints. |
+| **ntfy** | Text or JSON publish, plus polling and streaming on `/{topic}/json` | Fixtures from ntfy **2.38.4**. Uploaded files are kept and shown. Delays and actions are noted in the message, not carried out. No ntfy SSE/raw/WebSocket endpoints. |
 | **Gotify** | `POST /message` with an application token | Fixtures from Gotify **3.2.0**. No app management or Gotify client stream. |
-| **Discord webhook** | Custom URL with text and a subset of embeds | Recorded sender tests with Kuma, Grafana, Home Assistant `rest_command`, and curl. Files, threads, and interactive components are noted, not shown. |
+| **Discord webhook** | Custom URL with text and a subset of embeds | Recorded sender tests with Kuma, Grafana, Home Assistant `rest_command`, and curl. Files are kept and shown. Threads and interactive components are noted, not shown. |
 | **Slack webhook** | Custom URL with text, selected blocks, and legacy attachments | Recorded sender tests with the same tools. Unsupported blocks may fall back to text; no Slack account, OAuth, or interactive actions. Also takes Mattermost and Rocket.Chat incoming webhooks, tested with their documented examples. |
 | **Any webhook** | JSON, form or text on a secret address, with fields you pick from the last payload | Tested with real Alertmanager **0.28.1**. No template language. |
 | **Apprise** | An `apprise://` address, for tools that already send through Apprise | Tested with the real `apprise` **2.4.0** client. Messages are kept, not forwarded. |

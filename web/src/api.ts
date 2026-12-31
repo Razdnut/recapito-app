@@ -57,6 +57,15 @@ export interface TextStyle {
   end: number;
 }
 
+/** A file sent with a message: kept by the server (id, type, size) or only linked to by the sender (url). */
+export interface Attachment {
+  id?: string;
+  name: string;
+  type?: string;
+  size?: number;
+  url?: string;
+}
+
 export interface Message {
   id: string;
   cursor: number;
@@ -68,11 +77,14 @@ export interface Message {
   styles?: TextStyle[];
   priority: { original?: { scale: string; value: number }; mapped: string };
   metadata?: { tags?: string[]; click_url?: string; fallback_notices?: string[] };
+  attachments?: Attachment[];
 }
 
 export interface Settings {
   retention_hours: number;
   max_storage_bytes: number;
+  /** The largest file kept with a message; 0 keeps none. */
+  max_attachment_bytes: number;
 }
 
 export class ApiError extends Error {

@@ -1,5 +1,6 @@
 package dev.recapito.app.net
 
+import dev.recapito.app.model.Attachment
 import dev.recapito.app.model.Message
 import dev.recapito.app.model.NewIntegration
 import dev.recapito.app.model.SourceProtocol
@@ -10,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,6 +19,7 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.SocketTimeoutException
@@ -187,6 +190,41 @@ class HttpApi(
         }
     }
 
+    /**
+     * Writes a kept file of a message to [out]. It fails rather than leave a shorter or another file
+     * behind: a proxy's sign-in page answers 200 too.
+     */
+    suspend fun download(file: Attachment, out: OutputStream) = withContext(Dispatchers.IO) {
+        val c = open("/api/v1/attachments/${file.id}", "GET", readTimeoutMs = 30_000)
+        try {
+            c.setRequestProperty("Accept", "*/*")
+            // Android would unpack a compressed answer by itself, and its length would not say whether it is whole.
+            c.setRequestProperty("Accept-Encoding", "identity")
+            c.instanceFollowRedirects = false
+            val code = c.responseCode
+            if (code != 200) {
+                val body = c.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                refuse(code, runCatching { JSONObject(body) }.getOrNull())
+            }
+            if (c.contentType.orEmpty().startsWith("text/html", ignoreCase = true)) throw NotRecapitoException()
+            val buffer = ByteArray(64 * 1024)
+            var total = 0L
+            c.inputStream.use { input ->
+                while (true) {
+                    ensureActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > file.size) throw NotRecapitoException()
+                    out.write(buffer, 0, n)
+                }
+            }
+            if (total < file.size) throw IOException("The file arrived incomplete")
+        } finally {
+            c.disconnect()
+        }
+    }
+
     // Tells Recapito's own refusals from those of a proxy: a proxy's sign-in also answers 401 or 403, or
     // redirects, and must not read as a revoked phone.
     private fun answer(c: HttpURLConnection): JSONObject {
@@ -196,6 +234,10 @@ class HttpApi(
         val body = (if (ok) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         val o = runCatching { JSONObject(body) }.getOrNull()
         if (ok) return o ?: throw NotRecapitoException()
+        refuse(code, o)
+    }
+
+    private fun refuse(code: Int, o: JSONObject?): Nothing {
         val error = o?.optJSONObject("error")
         val said = error?.optString("code").orEmpty()
         when {

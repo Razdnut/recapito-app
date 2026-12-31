@@ -18,6 +18,7 @@ Defined in `server/internal/model/message.go`:
 | `title` | `string` | Optional | Plain text title. Never rendered as HTML. |
 | `text` | `string` | Conditional | Plain text body. Never rendered as HTML. At least one of `title`, `text`, or `metadata.embeds` must be non-empty. |
 | `styles` | `{style, start, end}[]` | Optional | Parts of `text` its sender styled: `bold`, `italic`, `underline`, `strike` or `code`, from `start` up to `end` in UTF-16 code units. At most 200. See [Styles](#styles). |
+| `attachments` | `{id, name, type, size}[]` or `{name, url}[]` | Optional | At most 10 files sent with the message. See [Attachments](#attachments). |
 | `priority.original.scale` | `string` | Yes | Native priority scale: `ntfy`, `gotify`, or `none`. |
 | `priority.original.value` | `int` | When scale != `none` | Native numeric priority value preserved verbatim. |
 | `priority.original.raw` | `string` | Optional | Original string alias when supplied (for example, `urgent` or `max` in ntfy). |
@@ -28,7 +29,7 @@ Defined in `server/internal/model/message.go`:
 | `metadata.click_url` | `string` | Optional | Action link (`Click` / `X-Click`). Opened only on explicit user tap. |
 | `metadata.icon_url` | `string` | Optional | Remote icon or avatar URL. Never fetched automatically. |
 | `metadata.embeds` | `EmbedSummary[]` | Optional | Supported subset of Discord-format embeds (`title`, `description`, `url`, `color`, `fields`). |
-| `metadata.fallback_notices` | `string[]` | Optional | What the server received and did not apply, such as an attachment, a delay or an unrecognized Slack block. Shown to the reader in the admin web app and in the Android message detail. |
+| `metadata.fallback_notices` | `string[]` | Optional | What the server received and did not apply, such as a file over the limit, a delay or an unrecognized Slack block. Shown to the reader in the admin web app and in the Android message detail. |
 | `metadata.extras` | `map[string]string` | Optional | Bounded string key/value metadata. |
 
 ### Untrusted content rule
@@ -38,6 +39,21 @@ Defined in `server/internal/model/message.go`:
 - The admin webapp and Android app must never render them as HTML.
 - Links and remote images are never fetched automatically; they require explicit user interaction.
 - Inbound HTTP action buttons (such as ntfy `Actions`) are rejected or disabled in v1.
+
+### Attachments
+
+An entry of `attachments` is one of two things:
+
+- **A file the server keeps**: `id`, `name`, `type` and `size` in bytes. Clients read it from [`GET /api/v1/attachments/{id}`](private-api.md#52b-download-an-attachment). `type` comes from the content, not from what the sender says: PNG, JPEG, GIF and WebP are named as such and shown, and anything else, SVG included, is `application/octet-stream` and only downloaded.
+- **A file the sender linked to**: `name` and `url`, an `http` or `https` address. The server never fetches it, because a sender could then make it reach other machines on its network, and clients open it only on a tap or click.
+
+A file is kept in the database with its message: it counts towards the storage limit, is part of a backup and is deleted with the message. The limits are:
+
+- one file: 10 MiB, which the admin changes on the **Settings** page, from 0 (keep none) to 25 MiB;
+- one message: 10 files, and together a quarter of the storage limit;
+- one request: 25 MiB, above which it is refused with `413`.
+
+A file over a limit is left out, and a notice gives its name and the reason. The message itself always arrives. A message with files and nothing else gets a text that names them.
 
 ### Styles
 

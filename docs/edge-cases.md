@@ -15,7 +15,7 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
 3. **Malformed JSON / invalid UTF-8 / wrong `Content-Type`**:
    - Invalid JSON returns `400` with a safe error message (never echoing raw body).
    - Gotify accepts both `application/json` and `application/x-www-form-urlencoded` (with optional `; charset=utf-8` parameter); other content types return `415` or `400`.
-   - Discord accepts `application/json` and `multipart/form-data` containing `payload_json`. Files in a multipart request are discarded, and `metadata.fallback_notices` names them; the message itself is stored.
+   - Discord accepts `application/json` and `multipart/form-data` containing `payload_json`. Files in a multipart request are kept within the [attachment limits](message-model.md#attachments); `metadata.fallback_notices` names the others and says why, and the message itself is stored.
 4. **Unicode, emoji, and RTL text**:
    - Multi-byte UTF-8, combining characters, emoji, and CJK/RTL text in `title`, `text`, and `tags` must survive JSON/form parsing, SQLite storage, SSE/WebSocket streaming, and Android/web rendering intact.
    - Header values in HTTP/1.1 (e.g., ntfy `Title` with non-ASCII UTF-8 or RFC 2047 encoding): handle UTF-8 cleanly and test non-ASCII titles via both headers and JSON body.
@@ -35,8 +35,8 @@ Edge cases identified during Piece 1 foundation design and fixture verification.
    - Gotify: `< 0` or `> 10` -> treat as the nearest end of the scale, keep the original value and record a notice (upstream Gotify 3.2.0 accepts arbitrary integers).
    - Gotify omitted priority -> `0` (`min`), `lossy: true`.
 8. **Unsupported protocol options (no silent drop)**:
-   - ntfy: `Attach`, `X-Attach`, `Filename`, `X-Filename`, `Delay`, `X-Delay`, `At`, `In`, `Email`, `X-Email`, `Call`, `X-Call`, and `Actions` -> store the message and name each option in `metadata.fallback_notices`. A delayed message is delivered at once, and its notice holds the requested time.
-   - Discord: `files`, `components`, `poll` -> store the message and name each feature in `metadata.fallback_notices`.
+   - ntfy: `Delay`, `X-Delay`, `At`, `In`, `Email`, `X-Email`, `Call`, `X-Call`, and `Actions` -> store the message and name each option in `metadata.fallback_notices`. A delayed message is delivered at once, and its notice holds the requested time.
+   - Discord: `components`, `poll` -> store the message and name each feature in `metadata.fallback_notices`.
    - Slack: unrecognized block types inside `blocks` -> do not drop silently; produce a readable fallback representation and record the block type in `metadata.fallback_notices`.
 
 ## 3. Authentication, isolation, and secret hygiene

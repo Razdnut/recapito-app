@@ -95,6 +95,14 @@ th:last-child, td:last-child { padding-inline-end: 0; }
 .msg-text code { background: var(--quiet); padding: 0 3px; border-radius: 2px; }
 .msg-priority { font-size: 12px; color: var(--muted); }
 .msg-priority.urgent { color: var(--warn); font-weight: 680; }
+.messages .files { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 8px; }
+.messages .files li { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
+.picture { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; margin-bottom: 4px; max-width: 100%; }
+.picture img { display: block; max-width: min(100%, 320px); max-height: 240px; border: 1px solid var(--strong); }
+.picture-large { padding: 16px; border: 1px solid var(--strong); background: var(--surface); color: var(--ink); max-width: none; max-height: none; cursor: zoom-out; }
+.picture-large[open] { display: grid; gap: 12px; justify-items: center; }
+.picture-large::backdrop { background: rgb(0 0 0 / .7); }
+.picture-large img { max-width: calc(94vw - 34px); max-height: calc(94vh - 90px); }
 @media (max-width: 420px) { .messages li { grid-template-columns: minmax(0, 1fr); } }
 
 .pairing { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 12px; align-items: start; }

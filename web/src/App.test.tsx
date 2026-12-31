@@ -21,7 +21,7 @@ function fakeServer(opts: { loggedIn?: boolean; messages?: Message[]; settings?:
   let loggedIn = opts.loggedIn ?? false;
   const integrations: Integration[] = [];
   const messages = opts.messages ?? [];
-  let settings = opts.settings ?? { retention_hours: 168, max_storage_bytes: 268435456 };
+  let settings = opts.settings ?? { retention_hours: 168, max_storage_bytes: 268435456, max_attachment_bytes: 10485760 };
   let n = 0;
   let canCreate = false;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -243,6 +243,36 @@ describe("history", () => {
     expect(screen.getByText("Not applied: <b>x</b>")).toBeTruthy();
   });
 
+  it("shows a kept image, offers every kept file, and never loads a linked one", async () => {
+    fakeServer({
+      loggedIn: true,
+      messages: [
+        {
+          id: "msg_1", cursor: 1, source: { integration_id: "int_1", protocol: "ntfy", name: "Kuma" }, received_at: "2026-12-21T08:00:00Z",
+          text: "door", priority: { mapped: "normal" },
+          attachments: [
+            { id: "att_1", name: "door.png", type: "image/png", size: 2048 },
+            { id: "att_2", name: "page.svg", type: "application/octet-stream", size: 10 },
+            { name: "far.png", url: "https://cam.example.com/far.png" },
+            { name: "odd", url: "javascript:alert(1)" },
+          ],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await createNtfy(user);
+    const files = within(await screen.findByRole("list", { name: "Attachments" }));
+    expect(new Set([...document.querySelectorAll("img")].map((i) => i.getAttribute("src")))).toEqual(new Set(["/api/v1/attachments/att_1"]));
+    expect(files.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("download")])).toEqual([
+      ["Download door.png", "/api/v1/attachments/att_1", "door.png"],
+      ["Download page.svg", "/api/v1/attachments/att_2", "page.svg"],
+      ["Open far.png", "https://cam.example.com/far.png", null],
+    ]);
+    expect(files.getByText("2 KiB")).toBeTruthy();
+    expect(files.getByRole("button", { name: "Enlarge door.png" })).toBeTruthy();
+  });
+
   it("sends a test message", async () => {
     const { calls } = fakeServer({ loggedIn: true });
     const user = userEvent.setup();
@@ -415,8 +445,21 @@ describe("settings", () => {
     expect(patches(calls)).toEqual([]);
   });
 
+  it("changes the largest file, down to none, without asking: nothing is deleted", async () => {
+    const { calls, set, save } = await open();
+    const file = screen.getByLabelText("Largest file (MiB)") as HTMLInputElement;
+    expect(file.value).toBe("10");
+    await set(file, "26");
+    await save();
+    expect(screen.getByRole("alert").textContent).toContain("from 0 to 25");
+    await set(file, "0");
+    await save();
+    await screen.findByRole("status");
+    expect(patches(calls).map((c) => c.body)).toEqual([{ max_attachment_bytes: 0 }]);
+  });
+
   it("keeps a limit set to the byte through the API when only the time changes", async () => {
-    const { calls, duration, size, set, save } = await open({ retention_hours: 12, max_storage_bytes: 1500000 });
+    const { calls, duration, size, set, save } = await open({ retention_hours: 12, max_storage_bytes: 1500000, max_attachment_bytes: 1500000 });
     expect([duration.value, size.value]).toEqual(["12", "1.43"]);
     await set(duration, "13");
     await save();

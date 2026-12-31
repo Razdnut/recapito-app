@@ -67,6 +67,20 @@ type Metadata struct {
 	Extras          map[string]string `json:"extras,omitempty"`
 }
 
+// Attachment is a file that came with a message, or the address of one. A file
+// has an ID, by which readers download it. An address has a URL, which neither
+// the server nor a client opens unless the reader asks for it.
+type Attachment struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name"`
+	// Type is an image type only when the content really is that image;
+	// anything else is application/octet-stream.
+	Type string `json:"type,omitempty"`
+	Size int64  `json:"size,omitempty"`
+	URL  string `json:"url,omitempty"`
+	Data []byte `json:"-"` // set only while the message is being stored
+}
+
 // The styles a stretch of a message's text can have.
 const (
 	StyleBold      = "bold"
@@ -97,6 +111,8 @@ type Message struct {
 	Styles     []TextStyle `json:"styles,omitempty"`
 	Priority   Priority    `json:"priority"`
 	Metadata   Metadata    `json:"metadata,omitempty"`
+
+	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 // Validate checks required invariants on a normalized Message.

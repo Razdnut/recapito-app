@@ -51,4 +51,13 @@ class MessageJsonTest {
         assertEquals("up", m.text.substring(m.styles[0].start, m.styles[0].end))
         assertEquals(m.styles, StyledRange.fromJson(JSONArray(StyledRange.toJson(m.styles)), m.text.length))
     }
+
+    @Test fun readsFilesAndKeepsThemThroughTheStoredForm() {
+        val m = Message.fromJson(JSONObject("""{"id":"m4","received_at":"2026-12-21T08:00:00Z","text":"x","priority":{"mapped":"low"},"attachments":[
+            {"id":"att_1","name":"door.png","type":"image/png","size":2048},{"name":"far.png","url":"https://cam.example.com/far.png"},{"name":"nothing"},7]}"""))
+        assertEquals(listOf(Attachment("door.png", "att_1", "image/png", 2048), Attachment("far.png", url = "https://cam.example.com/far.png")), m.attachments)
+        assertEquals(listOf(true, false), m.attachments.map { it.isImage })
+        assertEquals(m.attachments, Attachment.fromJson(JSONArray(Attachment.toJson(m.attachments))))
+        assertEquals("", Attachment.toJson(emptyList()))
+    }
 }

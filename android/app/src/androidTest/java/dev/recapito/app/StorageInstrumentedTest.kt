@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.recapito.app.data.CredentialVault
 import dev.recapito.app.data.Credentials
 import dev.recapito.app.data.SqlMessageStore
+import dev.recapito.app.model.Attachment
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
 import org.junit.After
@@ -43,11 +44,13 @@ class StorageInstrumentedTest {
     }
 
     @Test fun storePersistsAcrossReopen() {
-        SqlMessageStore(ctx, "test-messages.db").also { it.insert(msg(9)); it.setLastContact(123); it.close() }
+        val files = listOf(Attachment("door.png", "att_1", "image/png", 9), Attachment("far.png", url = "https://cam.example.com/far.png"))
+        SqlMessageStore(ctx, "test-messages.db").also { it.insert(msg(9).copy(attachments = files)); it.setLastContact(123); it.close() }
         val again = SqlMessageStore(ctx, "test-messages.db")
         assertEquals(9L, again.cursor())
         assertEquals(123L, again.lastContact())
         assertEquals(1, again.count())
+        assertEquals(files, again.get("msg_9")?.attachments)
     }
 
     @Test fun tokenIsNotInPlaintextAndRoundTripsThroughKeystore() {

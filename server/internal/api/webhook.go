@@ -301,6 +301,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	mediaType, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	var payload webhookPayload
 	var sample string
+	var files []model.Attachment
 	if strings.HasPrefix(mediaType, "multipart/") {
 		form, err := s.readUploadForm(w, r, params["boundary"], isFilePart)
 		if err != nil {
@@ -315,11 +316,10 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 			doc := formDoc(form.values)
 			payload.doc, sample = doc, display(doc)
 		}
-		if form.fileCount > 0 {
-			payload.notices = []string{"webhook files were not stored: " + filesText(form.files, form.fileCount)}
-			if len(form.values) == 0 {
-				payload.text = "Files received and not stored: " + filesText(form.files, form.fileCount)
-			}
+		files = form.files.kept
+		payload.notices = form.files.notices("webhook files were not stored")
+		if form.files.count > 0 && len(form.values) == 0 {
+			payload.text = form.files.text()
 		}
 	} else {
 		body, ok := s.hookBody(w, r, webhookStyle)
@@ -342,6 +342,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg.Source = model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolWebhook, Name: integ.Name}
+	msg.Attachments = files
 	saved, ok := s.hookPublish(w, r, msg, tok, webhookStyle)
 	if !ok {
 		return

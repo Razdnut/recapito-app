@@ -7,6 +7,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -145,11 +146,12 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 	if p.ThreadName != "" {
 		unsupported = append(unsupported, "thread_name")
 	}
-	if form.fileCount > 0 && strings.TrimSpace(p.Content) == "" && len(p.Embeds) == 0 {
-		p.Content = "Files received and not stored: " + filesText(form.files, form.fileCount)
+	files := form.files
+	if files.count > 0 && strings.TrimSpace(p.Content) == "" && len(p.Embeds) == 0 {
+		p.Content = files.text()
 	}
 
-	msg, problems, empty := discordMessage(p)
+	msg, problems, empty := discordMessage(p, files)
 	if len(problems) > 0 {
 		discordFail(w, http.StatusBadRequest, errBadValue, problems)
 		return
@@ -162,9 +164,8 @@ func (s *Server) handleDiscord(w http.ResponseWriter, r *http.Request) {
 		sort.Strings(unsupported)
 		msg.Metadata.FallbackNotices = append(msg.Metadata.FallbackNotices, "discord features received and not shown: "+strings.Join(unsupported, ", "))
 	}
-	if form.fileCount > 0 {
-		msg.Metadata.FallbackNotices = append(msg.Metadata.FallbackNotices, "discord files were not stored: "+filesText(form.files, form.fileCount))
-	}
+	msg.Metadata.FallbackNotices = append(msg.Metadata.FallbackNotices, files.notices("discord files were not stored")...)
+	msg.Attachments = files.kept
 	msg.Source = model.SourceInfo{IntegrationID: integ.ID, Protocol: model.ProtocolDiscord, Name: integ.Name, Topic: integ.Topic}
 	saved, ok := s.hookPublish(w, r, msg, tok, discordStyle)
 	if !ok {
@@ -190,8 +191,7 @@ func discordUsername(p discordPayload) string {
 }
 
 // discordPayloadBytes returns the JSON payload from a JSON body or from the
-// payload_json part of a multipart body, with the files that came along. Files
-// are discarded while reading.
+// payload_json part of a multipart body, with the files that came along.
 func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request) ([]byte, uploadForm, bool) {
 	mt, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
@@ -200,7 +200,7 @@ func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request) ([]
 	switch mt {
 	case "application/json":
 		b, ok := s.hookBody(w, r, discordStyle)
-		return b, uploadForm{}, ok
+		return b, uploadForm{files: s.newIntake(r.Context())}, ok
 	case "multipart/form-data":
 		form, err := s.readUploadForm(w, r, params["boundary"], func(p *multipart.Part) bool {
 			name := p.FormName()
@@ -217,7 +217,7 @@ func (s *Server) discordPayloadBytes(w http.ResponseWriter, r *http.Request) ([]
 		if v := form.values["payload_json"]; len(v) > 0 {
 			return []byte(v[0]), form, true
 		}
-		if form.fileCount > 0 {
+		if form.files.count > 0 {
 			return []byte("{}"), form, true
 		}
 		discordFail(w, http.StatusBadRequest, errBadValue, []string{"payload_json part is required"})
@@ -238,9 +238,28 @@ func discordPollQuestion(raw json.RawMessage) string {
 	return strings.TrimSpace(p.Question.Text)
 }
 
+// discordMedia reports whether the reader can get to an embed's media: it is one
+// of the message's files, or the address of an image, which is added to them.
+func discordMedia(kind string, raw json.RawMessage, files *fileIntake) bool {
+	var media struct {
+		URL string `json:"url"`
+	}
+	if json.Unmarshal(raw, &media) != nil {
+		return false
+	}
+	if name, ok := strings.CutPrefix(media.URL, "attachment://"); ok {
+		return slices.ContainsFunc(files.kept, func(a model.Attachment) bool { return a.URL == "" && a.Name == cleanFileName(name) })
+	}
+	if kind != "image" || !safeHTTPURL(media.URL) {
+		return false
+	}
+	files.link("", media.URL)
+	return true
+}
+
 // discordMessage turns a payload into a message. problems lists limit and
-// scheme violations; empty reports a payload with nothing to show.
-func discordMessage(p discordPayload) (msg model.Message, problems []string, empty bool) {
+// scheme violations; an embed's image joins files, and empty reports a payload with nothing to show.
+func discordMessage(p discordPayload, files *fileIntake) (msg model.Message, problems []string, empty bool) {
 	if hookRunes(p.Content) > discordMaxContent {
 		problems = append(problems, fmt.Sprintf("content: must be %d or fewer characters", discordMaxContent))
 	}
@@ -283,7 +302,7 @@ func discordMessage(p discordPayload) (msg model.Message, problems []string, emp
 			lines = append(lines, strings.TrimSpace(f.Name+": "+f.Value))
 		}
 		for name, v := range map[string]json.RawMessage{"image": e.Image, "thumbnail": e.Thumbnail, "video": e.Video, "footer": e.Footer, "author": e.Author} {
-			if present(v) {
+			if present(v) && !discordMedia(name, v, files) {
 				notices = append(notices, fmt.Sprintf("discord embed %s not shown: %s", name, at))
 			}
 		}

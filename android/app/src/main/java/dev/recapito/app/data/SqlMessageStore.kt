@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import dev.recapito.app.model.Attachment
 import dev.recapito.app.model.MappedPriority
 import dev.recapito.app.model.Message
 import dev.recapito.app.model.StyledRange
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 
 class SqlMessageStore(context: Context, name: String = "messages.db") :
-    SQLiteOpenHelper(context, name, null, 5), MessageStore {
+    SQLiteOpenHelper(context, name, null, 6), MessageStore {
 
     private val changes = MutableStateFlow(0L)
     override val version: StateFlow<Long> = changes
@@ -27,7 +28,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
                 original_priority TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '',
                 click_url TEXT NOT NULL DEFAULT '', icon_url TEXT NOT NULL DEFAULT '',
                 notices TEXT NOT NULL DEFAULT '', styles TEXT NOT NULL DEFAULT '',
-                unread INTEGER NOT NULL DEFAULT 0)""",
+                unread INTEGER NOT NULL DEFAULT 0, attachments TEXT NOT NULL DEFAULT '')""",
         )
         db.execSQL("CREATE INDEX messages_cursor ON messages(cursor)")
         db.execSQL("CREATE TABLE meta(k TEXT PRIMARY KEY, v INTEGER NOT NULL)")
@@ -36,7 +37,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
     // Version 1 rows predate the detail fields, version 2 rows the notices and version 3 rows the
     // styles; they keep empty values rather than being dropped, so an
     // update does not empty the phone's history. Version 4 rows predate the unread mark and count as
-    // read, so an update does not light up the whole history.
+    // read, so an update does not light up the whole history. Version 5 rows predate the attachments.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
             for (column in listOf("original_priority", "tags", "click_url", "icon_url")) {
@@ -46,6 +47,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
         if (oldVersion < 3) db.execSQL("ALTER TABLE messages ADD COLUMN notices TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 4) db.execSQL("ALTER TABLE messages ADD COLUMN styles TEXT NOT NULL DEFAULT ''")
         if (oldVersion < 5) db.execSQL("ALTER TABLE messages ADD COLUMN unread INTEGER NOT NULL DEFAULT 0")
+        if (oldVersion < 6) db.execSQL("ALTER TABLE messages ADD COLUMN attachments TEXT NOT NULL DEFAULT ''")
     }
 
     @Synchronized
@@ -62,7 +64,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
                 put("original_priority", m.originalPriority); put("tags", m.tags.joinToString(LIST_SEPARATOR))
                 put("click_url", m.clickUrl); put("icon_url", m.iconUrl)
                 put("notices", m.notices.joinToString(LIST_SEPARATOR)); put("styles", StyledRange.toJson(m.styles))
-                put("unread", 1)
+                put("unread", 1); put("attachments", Attachment.toJson(m.attachments))
             }
             fresh = db.insertWithOnConflict("messages", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1L
             if (m.cursor > readMeta(db, CURSOR)) writeMeta(db, CURSOR, m.cursor)
@@ -195,6 +197,7 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
         notices = c.getString(13).split(LIST_SEPARATOR).filter { it.isNotEmpty() },
         styles = c.getString(14).let { if (it.isEmpty()) emptyList() else StyledRange.fromJson(JSONArray(it), c.getString(7).length) },
         unread = c.getInt(15) != 0,
+        attachments = c.getString(16).let { if (it.isEmpty()) emptyList() else Attachment.fromJson(JSONArray(it)) },
     )
 
     @Synchronized
@@ -224,6 +227,6 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
         private val READ = ContentValues().apply { put("unread", 0) }
         private const val LIST_SEPARATOR = "\n"
         private const val COLUMNS = "id,cursor,integration_id,protocol,source_name,received_at,title,text,priority," +
-            "original_priority,tags,click_url,icon_url,notices,styles,unread"
+            "original_priority,tags,click_url,icon_url,notices,styles,unread,attachments"
     }
 }

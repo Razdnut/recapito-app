@@ -96,6 +96,12 @@ func IsUnavailable(err error) bool {
 	return false
 }
 
+// IsFull reports whether err means that the volume has no room for the write.
+func IsFull(err error) bool {
+	var se *sqlite.Error
+	return errors.As(err, &se) && se.Code()&0xff == 13
+}
+
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 

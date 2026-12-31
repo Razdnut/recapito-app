@@ -28,7 +28,9 @@ func TestTelegramSendMessage(t *testing.T) {
 			body: `chat_id=@me&text=a%26b&reply_markup=%7B%7D`, text: "a&b", priority: "default", notice: "buttons"},
 		{name: "query", method: http.MethodGet, path: send + "?chat_id=1&text=from+curl", text: "from curl", priority: "default"},
 		{name: "photo by address", path: "/bot" + token + "/sendPhoto", contentType: "application/json",
-			body: `{"chat_id":1,"photo":"https://e.com/a.png"}`, text: "Files received and not stored: photo", priority: "default", notice: "not stored"},
+			body: `{"chat_id":1,"photo":"https://e.com/a.png"}`, text: "Files received: a.png", priority: "default"},
+		{name: "photo by Telegram id", path: "/bot" + token + "/sendPhoto", contentType: "application/json",
+			body: `{"chat_id":1,"photo":"AgACAgQAAx"}`, text: "Files received: photo", priority: "default", notice: "not stored"},
 	}
 	for _, c := range cases {
 		if c.method == "" {
@@ -51,7 +53,7 @@ func TestTelegramSendMessage(t *testing.T) {
 	if res := e.hook("/bot"+token+"/sendDocument", ct, body); res.Status != http.StatusOK {
 		t.Fatalf("multipart: %d %s", res.Status, res.Body)
 	}
-	if _, text, _, _, notices := e.last(); text != "backup" || len(notices) != 1 {
+	if _, text, _, _, notices := e.last(); text != "backup" || len(notices) != 0 {
 		t.Errorf("multipart: %q %v", text, notices)
 	}
 

@@ -11,9 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// maxUploadBytes bounds a request that carries files. Files are read and
-// discarded, never stored or held in memory, so an alert with a screenshot
-// still arrives; everything that is kept stays under MaxBodyBytes.
+// maxUploadBytes bounds a request that carries files. The files a message keeps
+// have limits of their own, see fileIntake; its text stays under MaxBodyBytes.
 const maxUploadBytes = 25 << 20
 
 const (
@@ -26,25 +25,17 @@ var errMultipart = errors.New("multipart body is not valid")
 // isFilePart is the usual way to tell a file from a form field.
 func isFilePart(p *multipart.Part) bool { return p.FileName() != "" }
 
-// uploadForm is what a multipart request holds once its files are discarded.
+// uploadForm is what a multipart request holds.
 type uploadForm struct {
-	values    map[string][]string
-	files     []string // names, cleaned for display
-	fileCount int
-}
-
-func (f *uploadForm) addFile(name string) {
-	f.fileCount++
-	if len(f.files) < maxFileNames {
-		f.files = append(f.files, cleanFileName(name))
-	}
+	values map[string][]string
+	files  *fileIntake
 }
 
 // readUploadForm reads a multipart body part by part. isFile says which parts
-// are files; their content is discarded. The other parts together stay under
+// are files. The other parts together stay under
 // MaxBodyBytes and the whole request under maxUploadBytes.
 func (s *Server) readUploadForm(w http.ResponseWriter, r *http.Request, boundary string, isFile func(*multipart.Part) bool) (uploadForm, error) {
-	form := uploadForm{values: map[string][]string{}}
+	form := uploadForm{values: map[string][]string{}, files: s.newIntake(r.Context())}
 	if boundary == "" {
 		return form, errMultipart
 	}
@@ -63,10 +54,9 @@ func (s *Server) readUploadForm(w http.ResponseWriter, r *http.Request, boundary
 			return form, multipartError(err)
 		}
 		if isFile(part) {
-			if _, err := io.Copy(io.Discard, part); err != nil {
+			if err := form.files.take(part.FileName(), part); err != nil {
 				return form, multipartError(err)
 			}
-			form.addFile(part.FileName())
 			continue
 		}
 		b, err := io.ReadAll(io.LimitReader(part, left+1))
@@ -100,13 +90,12 @@ func cleanFileName(name string) string {
 		return r
 	}, name)
 	if name == "" || name == "." || name == "/" {
-		return "unnamed file"
+		return unnamedFile
 	}
 	return hookTruncate(name, maxFileName)
 }
 
-// filesText names discarded files, for a notice or for a message that carried
-// nothing else.
+// filesText names files, for a notice or for a message that carried nothing else.
 func filesText(names []string, count int) string {
 	s := strings.Join(names, ", ")
 	if more := count - len(names); more > 0 {

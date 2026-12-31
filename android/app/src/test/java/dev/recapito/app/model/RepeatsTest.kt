@@ -24,4 +24,9 @@ class RepeatsTest {
     @Test fun aLongGapOrOtherTextStartsAnew() =
         assertEquals(listOf("c" to 1, "b" to 1, "a" to 1),
             shape(m("c", "10:00:00"), m("b", "09:59:00", text = "ok"), m("a", "08:00:00")))
+
+    @Test fun aMessageWithItsOwnFileKeepsItsRow() {
+        fun shot(id: String, at: String) = m(id, at).copy(attachments = listOf(Attachment("cam.jpg", "att_$id", "image/jpeg", 9)))
+        assertEquals(listOf("b" to 1, "a" to 1), shape(shot("b", "09:10:00"), shot("a", "09:00:00")))
+    }
 }

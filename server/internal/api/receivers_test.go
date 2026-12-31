@@ -324,10 +324,12 @@ func TestNtfyOptionsAndClearErrors(t *testing.T) {
 		"message in both":      {nil, "/alerts?message=a", "c4", "c4", "ntfy message was sent both as an option and as the body; the body was used"},
 		"too many tags":        {map[string]string{"Tags": strings.Repeat("a,", 30)}, "/alerts", "c5", "c5", "tags were cut to 20, of 64 characters each at most"},
 		"long title":           {map[string]string{"Title": strings.Repeat("é", 300)}, "/alerts", "c6", "c6", "title was shortened to 250 characters"},
-		"named text file":      {map[string]string{"Filename": "/tmp/out.log"}, "/alerts", "c7", "c7", "ntfy attachment out.log is shown as text"},
-		"file with message":    {map[string]string{"Filename": "a.jpg", "Message": "c8"}, "/alerts", "\xff\xd8", "c8", "ntfy attachment was not stored: a.jpg"},
-		"large file":           {map[string]string{"Filename": "b.jpg"}, "/alerts", strings.Repeat("\xff", 3<<20), "You received a file: b.jpg", "ntfy attachment was not stored: b.jpg"},
-		"large unnamed file":   {map[string]string{"Message": "c9"}, "/alerts", strings.Repeat("\xff", 1<<20), "c9", "ntfy attachment was not stored: unnamed file"},
+		"text file, message":   {map[string]string{"Filename": "out.log", "Message": "c11"}, "/alerts", "the log", "c11", ""},
+		"bad attach address":   {map[string]string{"Attach": "file:///etc/passwd"}, "/alerts", "c12", "c12", "ntfy attachment was received and not applied"},
+		"named text file":      {map[string]string{"Filename": "/tmp/out.log"}, "/alerts", "c7", "c7", ""},
+		"file with message":    {map[string]string{"Filename": "a.jpg", "Message": "c8"}, "/alerts", "\xff\xd8", "c8", ""},
+		"large file":           {map[string]string{"Filename": "b.jpg"}, "/alerts", strings.Repeat("\xff", 11<<20), "You received a file: b.jpg", "ntfy attachment was not stored (larger than 10 MiB): b.jpg"},
+		"large unnamed file":   {map[string]string{"Message": "c9"}, "/alerts", strings.Repeat("\xff", 1<<20), "c9", ""},
 		"latin-1 title":        {map[string]string{"Title": "Citt\xe0"}, "/alerts", "c10", "c10", ""},
 	} {
 		wantStatus(t, what, e.send("POST", c.path, h(c.hdr), c.body), 200)
@@ -388,7 +390,7 @@ func TestNtfyJSONPublish(t *testing.T) {
 	}
 	wantStatus(t, "other topic", e.send("POST", "/", hdr, `{"topic":"elsewhere","message":"x"}`), 403)
 	wantStatus(t, "options in JSON", e.send("POST", "/", hdr, `{"topic":"alerts","message":"kept","actions":[{"action":"http","label":"a","url":"https://e.com"}],"attach":"https://e.com/a.png","delay":"10m","call":"","filename":null}`), 200)
-	if n := strings.Join(e.byText("kept").Metadata.FallbackNotices, "|"); n != "ntfy attachment was received and not applied|ntfy delay was not applied, delivered at once; requested: 10m|ntfy actions were received and not applied" {
+	if n := strings.Join(e.byText("kept").Metadata.FallbackNotices, "|"); n != "ntfy delay was not applied, delivered at once; requested: 10m|ntfy actions were received and not applied" {
 		t.Errorf("JSON notices %q", n)
 	}
 	wantStatus(t, "not json", e.send("POST", "/", hdr, `hello`), 400)
@@ -664,7 +666,7 @@ func TestGotifyKeepsAlertsWithDetailsItCannotShow(t *testing.T) {
 		"high":  {model.PriorityUrgent, "Gotify priority 11 is outside 0-10 and was treated as urgent"},
 		"low":   {model.PriorityMin, "Gotify priority -1 is outside 0-10 and was treated as min"},
 		"title": {model.PriorityMin, "title was shortened to 250 characters"},
-		"file":  {model.PriorityDefault, "Gotify files were not stored: a.txt"},
+		"file":  {model.PriorityDefault, ""},
 	} {
 		m := e.byText(text)
 		if n := strings.Join(m.Metadata.FallbackNotices, "|"); m.Priority.Mapped != want.mapped || n != want.notice {

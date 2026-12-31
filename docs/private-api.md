@@ -111,6 +111,14 @@ The protocol receivers use the same storage path. See [server core](server-core.
   - Request and response `201 Created`: the same as `POST /api/v1/admin/integrations` (6.2), including the credential, which is returned once.
   - `403` with code `not_allowed` when the admin has not allowed this phone.
 
+### 5.2b Download an attachment
+
+- `GET /api/v1/attachments/{id}`
+  - Auth: Device bearer token OR Admin session cookie. The credential of an integration cannot read.
+  - `{id}` is the `id` in a message's [`attachments`](message-model.md#attachments).
+  - Response `200 OK`: the file as it was sent, with its exact `Content-Length`. `Content-Type` is `image/png`, `image/jpeg`, `image/gif` or `image/webp` when the content is one of these, otherwise `application/octet-stream`. The answer is always marked as a download (`Content-Disposition: attachment`), so a file cannot open as a page of the admin web app; an `<img>` still shows it.
+  - `404` when the file does not exist or went with its message.
+
 ### 5.3 Message catch-up and listing (cursor-based)
 
 - `GET /api/v1/messages`
@@ -211,8 +219,8 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 
 - `DELETE /api/v1/admin/messages/{id}` — manually deletes a single message.
 - `DELETE /api/v1/admin/messages` — manually clears message history and stored webhook payloads.
-- `GET /api/v1/admin/settings` — returns `retention_hours` (default `168`, 7 days) and `max_storage_bytes`.
-- `PATCH /api/v1/admin/settings` — updates retention duration and storage limit.
+- `GET /api/v1/admin/settings` — returns `retention_hours` (default `168`, 7 days), `max_storage_bytes` and `max_attachment_bytes` (default `10485760`, 10 MiB).
+- `PATCH /api/v1/admin/settings` — updates retention duration, storage limit and the largest attached file (`0` to `26214400`; `0` keeps no files).
 
 ## 7. Limits and abuse protection
 
