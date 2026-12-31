@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ import (
 type Settings struct {
 	RetentionHours  int   `json:"retention_hours"`
 	MaxStorageBytes int64 `json:"max_storage_bytes"`
+	// MaxAttachmentBytes is the largest file kept with a message; 0 keeps none.
+	MaxAttachmentBytes int64 `json:"max_attachment_bytes"`
 }
 
 // Defaults and bounds for Settings.
@@ -26,6 +29,9 @@ const (
 	MaxRetentionHours      = 24 * 365
 	DefaultMaxStorageBytes = 256 << 20
 	MinMaxStorageBytes     = 1 << 20
+
+	DefaultMaxAttachmentBytes = 10 << 20
+	MaxMaxAttachmentBytes     = 25 << 20 // what one request can carry
 )
 
 // Settings returns the current policy.
@@ -38,7 +44,7 @@ type queryer interface {
 }
 
 func (s *Store) settings(ctx context.Context, q queryer) (Settings, error) {
-	out := Settings{RetentionHours: DefaultRetentionHours, MaxStorageBytes: DefaultMaxStorageBytes}
+	out := Settings{RetentionHours: DefaultRetentionHours, MaxStorageBytes: DefaultMaxStorageBytes, MaxAttachmentBytes: DefaultMaxAttachmentBytes}
 	var v string
 	if err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'retention_hours'").Scan(&v); err == nil {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -54,16 +60,26 @@ func (s *Store) settings(ctx context.Context, q queryer) (Settings, error) {
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return out, err
 	}
+	if err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'max_attachment_bytes'").Scan(&v); err == nil {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			out.MaxAttachmentBytes = n
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
 	return out, nil
 }
 
 // UpdateSettings validates and stores the policy, then prunes to it.
-func (s *Store) UpdateSettings(ctx context.Context, retentionHours *int, maxStorage *int64) (Settings, error) {
+func (s *Store) UpdateSettings(ctx context.Context, retentionHours *int, maxStorage, maxAttachment *int64) (Settings, error) {
 	if retentionHours != nil && (*retentionHours < 1 || *retentionHours > MaxRetentionHours) {
 		return Settings{}, fmt.Errorf("%w: retention_hours must be between 1 and %d", ErrInvalid, MaxRetentionHours)
 	}
 	if maxStorage != nil && *maxStorage < MinMaxStorageBytes {
 		return Settings{}, fmt.Errorf("%w: max_storage_bytes must be at least %d", ErrInvalid, MinMaxStorageBytes)
+	}
+	if maxAttachment != nil && (*maxAttachment < 0 || *maxAttachment > MaxMaxAttachmentBytes) {
+		return Settings{}, fmt.Errorf("%w: max_attachment_bytes must be between 0 and %d", ErrInvalid, MaxMaxAttachmentBytes)
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -81,6 +97,11 @@ func (s *Store) UpdateSettings(ctx context.Context, retentionHours *int, maxStor
 	}
 	if maxStorage != nil {
 		if err := put("max_storage_bytes", strconv.FormatInt(*maxStorage, 10)); err != nil {
+			return Settings{}, err
+		}
+	}
+	if maxAttachment != nil {
+		if err := put("max_attachment_bytes", strconv.FormatInt(*maxAttachment, 10)); err != nil {
 			return Settings{}, err
 		}
 	}
@@ -123,6 +144,19 @@ func (s *Store) insertMessage(ctx context.Context, m model.Message, credentialHa
 	if err := m.Validate(); err != nil {
 		return model.Message{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
+	size := int64(0)
+	m.Attachments = slices.Clone(m.Attachments)
+	for i := range m.Attachments {
+		a := &m.Attachments[i]
+		if a.URL != "" {
+			continue
+		}
+		if a.ID, err = secret.NewID("att_"); err != nil {
+			return model.Message{}, err
+		}
+		a.Size = int64(len(a.Data))
+		size += a.Size
+	}
 	body, err := json.Marshal(m)
 	if err != nil {
 		return model.Message{}, err
@@ -151,12 +185,15 @@ func (s *Store) insertMessage(ctx context.Context, m model.Message, credentialHa
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO messages(id, integration_id, protocol, received_at, priority_rank, title, text, body_json, size)
 		VALUES (?,?,?,?,?,?,?,?,?)`, m.ID, m.Source.IntegrationID, string(m.Source.Protocol), s.ms(m.ReceivedAt),
-		m.Priority.MappedRank, m.Title, m.Text, string(body), len(body))
+		m.Priority.MappedRank, m.Title, m.Text, string(body), size+int64(len(body)))
 	if err != nil {
 		return model.Message{}, err
 	}
 	m.Cursor, err = res.LastInsertId()
 	if err != nil {
+		return model.Message{}, err
+	}
+	if err := insertAttachments(ctx, tx, m); err != nil {
 		return model.Message{}, err
 	}
 	set, err := s.settings(ctx, tx)

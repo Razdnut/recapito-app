@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -42,6 +43,20 @@ func ntfyFail(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"code": ntfyCodes[status], "http": status, "error": msg})
 }
 
+// attachment reads the option that names a file by its address. An address
+// that is not http or https is noted like an option that is not carried out.
+func (in *ntfyInput) attachment(address, name string) bool {
+	if address == "" {
+		return false
+	}
+	if !safeHTTPURL(address) {
+		in.notices = append(in.notices, ntfyIgnoredNotice("attachment", ""))
+		return false
+	}
+	in.files.link(name, address)
+	return true
+}
+
 // ntfyIgnored lists publish options Recapito does not carry out, with their
 // aliases. The message is stored anyway and a fallback notice names each one,
 // so the reader sees what the sender asked for: an alert is never lost because
@@ -50,7 +65,6 @@ var ntfyIgnored = []struct {
 	name    string
 	aliases []string
 }{
-	{"attachment", []string{"attach", "x-attach", "a"}},
 	{"delay", []string{"delay", "x-delay", "at", "x-at", "in", "x-in"}},
 	{"email", []string{"email", "x-email", "e-mail", "x-e-mail", "mail", "x-mail", "e"}},
 	{"call", []string{"call", "x-call"}},
@@ -315,6 +329,7 @@ type ntfyInput struct {
 	topic, title, message, priority, click string
 	tags                                   []string
 	markdown                               bool
+	files                                  *fileIntake
 	notices                                []string
 }
 
@@ -343,7 +358,7 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := ntfyParams(r)
-	in := ntfyInput{topic: integ.Topic}
+	in := ntfyInput{topic: integ.Topic, files: s.newIntake(r.Context())}
 	for _, o := range ntfyIgnored {
 		for _, a := range o.aliases {
 			if v := strings.TrimSpace(strings.Join(p[a], " ")); v != "" {
@@ -361,38 +376,40 @@ func (s *Server) handleNtfyPublish(w http.ResponseWriter, r *http.Request) {
 	in.click = ntfyPick(p, &in.notices, "click", "click", "x-click")
 	in.message = ntfyPick(p, &in.notices, "message", "message", "x-message", "m")
 	fileName := ntfyPick(p, &in.notices, "filename", "filename", "x-filename", "file", "f")
+	if in.attachment(ntfyPick(p, &in.notices, "attachment", "attach", "x-attach", "a"), fileName) {
+		fileName = "" // it names the linked file, and the body is the message
+	}
 	in.notices = append(in.notices, ntfyReceivedOptions(icon, ntfyActionsWord(nil, acts))...)
 
-	body, isFile, err := s.ntfyBody(w, r, fileName != "", in.title != "" || in.message != "")
+	body, isFile, err := s.ntfyBody(w, r, in, fileName)
 	if err != nil {
 		s.ntfyBodyError(w, err)
 		return
 	}
 	switch {
 	case isFile:
-		name := cleanFileName(fileName)
-		in.notices = append(in.notices, "ntfy attachment was not stored: "+name)
+		if in.message == "" {
+			in.message = string(body)
+		}
 		if in.message == "" && in.title == "" {
-			in.message = "You received a file: " + name // ntfy's own wording
+			in.message = "You received a file: " + filesText(in.files.names, in.files.count) // ntfy's own wording
 		}
 	case strings.TrimSpace(string(body)) != "":
 		if in.message != "" && in.message != string(body) {
 			in.notices = append(in.notices, "ntfy message was sent both as an option and as the body; the body was used")
 		}
 		in.message = string(body)
-		if fileName != "" {
-			in.notices = append(in.notices, "ntfy attachment "+cleanFileName(fileName)+" is shown as text")
-		}
 	}
+	in.notices = append(in.notices, in.files.notices("ntfy attachment was not stored")...)
 	s.ntfyStore(w, r, integ, tok, in)
 }
 
 // ntfyBody reads a publish body, which is the message text or, as in
-// "curl -T photo.jpg", a file. A file is read to its end and discarded, up to
-// maxUploadBytes. A body is a file when it is not text and the request names
-// it or says something about it, or when it is named and too long for a
-// message. Anything else that is not text, or too long, is an error.
-func (s *Server) ntfyBody(w http.ResponseWriter, r *http.Request, named, described bool) (body []byte, isFile bool, err error) {
+// "curl -T photo.jpg", a file, which goes to in.files. A body is a file when
+// the request names it, or when it is not text and it is an image or the
+// request has a title or a message. A file that is a short text is returned
+// too. Anything else that is not text, or too long, is an error.
+func (s *Server) ntfyBody(w http.ResponseWriter, r *http.Request, in ntfyInput, name string) (body []byte, isFile bool, err error) {
 	limit := max(maxUploadBytes, s.cfg.MaxBodyBytes)
 	if r.ContentLength > limit {
 		return nil, false, errBodyTooLarge
@@ -412,11 +429,14 @@ func (s *Server) ntfyBody(w http.ResponseWriter, r *http.Request, named, describ
 	}
 	binary := !utf8.Valid(text)
 	switch {
-	case binary && (named || described), named && (long || utf8.RuneCount(body) > maxTextRunes):
-		if _, err := io.Copy(io.Discard, rd); err != nil {
+	case name != "" && len(body) > 0, binary && (in.title != "" || in.message != "" || imageType(body) != ""):
+		if err := in.files.take(name, io.MultiReader(bytes.NewReader(body), rd)); err != nil {
 			return nil, false, err
 		}
-		return nil, true, nil
+		if binary || long || utf8.RuneCount(body) > maxTextRunes {
+			body = nil
+		}
+		return body, true, nil
 	case long:
 		return nil, false, errBodyTooLarge
 	case binary:
@@ -498,7 +518,16 @@ func (s *Server) handleNtfyPublishJSON(w http.ResponseWriter, r *http.Request) {
 		s.ntfyDeny(w, r)
 		return
 	}
-	in := ntfyInput{topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click, markdown: markdown, notices: notices}
+	in := ntfyInput{files: s.newIntake(r.Context()), topic: j.Topic, title: j.Title, message: j.Message, tags: j.Tags, click: j.Click, markdown: markdown, notices: notices}
+	if v, ok := set("attach"); ok {
+		// A value that is not a string is no address, and must not cost the alert.
+		var address, name string
+		if json.Unmarshal(v, &address) != nil {
+			address = string(v)
+		}
+		_ = json.Unmarshal(raw["filename"], &name)
+		in.attachment(strings.TrimSpace(address), name)
+	}
 	if j.Priority != nil {
 		in.priority = strconv.Itoa(*j.Priority)
 	}
@@ -578,6 +607,8 @@ func (s *Server) ntfyStore(w http.ResponseWriter, r *http.Request, integ store.I
 		Styles:   text.Styles,
 		Priority: prio,
 		Metadata: model.Metadata{Tags: in.tags, ClickURL: in.click, FallbackNotices: notices},
+
+		Attachments: in.files.kept,
 	}, tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {

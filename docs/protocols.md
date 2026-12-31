@@ -49,7 +49,7 @@ printf 'url = "%s"\n' "$HOOK" | curl --fail-with-body --config - \
 unset HOOK
 ```
 
-Set `?wait=true` on the webhook URL if your caller needs a `200` with a message ID. Recapito accepts a subset of embeds; it rejects files and interactive components. See the [Discord-format reference](webhook-receivers.md#discord-format) for supported fields and errors.
+Set `?wait=true` on the webhook URL if your caller needs a `200` with a message ID. Recapito accepts a subset of embeds; files are kept with the message, and interactive components are not shown. See the [Discord-format reference](webhook-receivers.md#discord-format) for supported fields and errors.
 
 ## Slack format
 

@@ -429,13 +429,14 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		RetentionHours  *int   `json:"retention_hours"`
-		MaxStorageBytes *int64 `json:"max_storage_bytes"`
+		RetentionHours     *int   `json:"retention_hours"`
+		MaxStorageBytes    *int64 `json:"max_storage_bytes"`
+		MaxAttachmentBytes *int64 `json:"max_attachment_bytes"`
 	}
 	if !readJSON(w, r, adminBodyLimit, &in) {
 		return
 	}
-	set, err := s.st.UpdateSettings(r.Context(), in.RetentionHours, in.MaxStorageBytes)
+	set, err := s.st.UpdateSettings(r.Context(), in.RetentionHours, in.MaxStorageBytes, in.MaxAttachmentBytes)
 	if err != nil {
 		s.storeError(w, "update settings", err)
 		return

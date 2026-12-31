@@ -52,6 +52,7 @@ type gotifyInput struct {
 	priority       int
 	markdown       bool
 	extras         bool // others than the Markdown one
+	files          []model.Attachment
 	notices        []string
 }
 
@@ -127,6 +128,8 @@ func (s *Server) handleGotifyMessage(w http.ResponseWriter, r *http.Request) {
 		Styles:   text.Styles,
 		Priority: prio,
 		Metadata: model.Metadata{FallbackNotices: notices},
+
+		Attachments: in.files,
 	}, tok)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -189,9 +192,7 @@ func (s *Server) gotifyParse(w http.ResponseWriter, r *http.Request) (gotifyInpu
 			st, m := bodyStatus(err)
 			return in, st, m
 		}
-		if form.fileCount > 0 {
-			in.notices = append(in.notices, "Gotify files were not stored: "+filesText(form.files, form.fileCount))
-		}
+		in.files, in.notices = form.files.kept, form.files.notices("Gotify files were not stored")
 		return gotifyFromValues(in, form.values)
 	default:
 		return in, http.StatusUnsupportedMediaType, "content type must be application/json, application/x-www-form-urlencoded or multipart/form-data"

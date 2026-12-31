@@ -30,7 +30,9 @@ Content types: `application/json`, or `multipart/form-data` with a `payload_json
 
 An embed with nothing but a color is empty. A payload with no `content` and nothing readable in its embeds answers `400`, code `50006`.
 
-**Unsupported features do not cost you the alert.** `components`, `poll`, `attachments`, `thread_name`, `applied_tags`, `sticker_ids`, the `thread_id` query parameter and files (multipart file parts) are not shown. The message is stored with what can be read, and `metadata.fallback_notices` names each one, which the admin web app and the Android app display. Files are read and discarded, up to 25 MiB; their names go in a notice, and in the text when the message has no other. A poll's question becomes the text when there is no other. A message with only `components` has nothing to show and answers `400`, code `50006`.
+**Unsupported features do not cost you the alert.** `components`, `poll`, `attachments`, `thread_name`, `applied_tags`, `sticker_ids` and the `thread_id` query parameter are not shown. The message is stored with what can be read, and `metadata.fallback_notices` names each one, which the admin web app and the Android app display. A poll's question becomes the text when there is no other. A message with only `components` has nothing to show and answers `400`, code `50006`.
+
+**Files** (multipart file parts) are kept as [attachments](message-model.md#attachments). The `image` of an embed becomes a link under the message, which the server does not fetch; `attachment://name` refers to a file in the same request.
 
 Answers: `204 No Content` by default. With `?wait=true`, `200` and a message object holding `id` (Recapito's message id, a string such as `msg_…`, not a Discord snowflake), `content`, `embeds`, `timestamp` and `webhook_id`. Other errors use Discord's `{"message","code"}` shape; `429` adds `retry_after` and a `Retry-After` header; `503` means nothing was stored.
 
@@ -61,7 +63,7 @@ curl -H 'Content-Type: application/json' -d '{"title":"Backup finished","message
 | Body | How it is read |
 |---|---|
 | JSON object or array | Fields, as below. |
-| `application/x-www-form-urlencoded`, `multipart/form-data` | Each form field is a field. Files are discarded, up to 25 MiB, with a notice. |
+| `application/x-www-form-urlencoded`, `multipart/form-data` | Each form field is a field. Files are kept as [attachments](message-model.md#attachments). |
 | Anything else | The body is the message text. A body that says it is JSON and is not, or is nested more than 32 levels deep, gets a notice too. |
 
 Without a chosen field, the title comes from `title` or `subject`, and the text from `message`, `text` or `body`. When there is no text field, the whole payload is shown, formatted.
@@ -97,7 +99,7 @@ The title is the group's summary or alert name, the text its description, the pr
 | `format` | `markdown` and `html` are shown as [styles](message-model.md#styles). |
 | `urls` | Not used and not stored: Recapito does not forward messages. |
 | `tag` | Ignored. |
-| Attachments and files | Not stored; the message names them in a notice. |
+| Attachments and files | Kept as [attachments](message-model.md#attachments); an address is kept as a link and not fetched. Files inside a JSON body count towards the 64 KiB body limit, so send larger ones as a form, as the `apprise` client does. |
 
 A stored message answers `200` with `{"error": null, "id": "…"}`. Errors are `{"error": "reason"}`. Recapito does not serve the rest of Apprise API (saved configurations, `/status`, the web pages).
 
@@ -108,7 +110,7 @@ A stored message answers `200` with `{"error": null, "id": "…"}`. Errors are `
 | Method | In Recapito |
 | --- | --- |
 | `sendMessage` | `text` is the message. |
-| `sendPhoto`, `sendDocument` | `caption` is the message. The file is not stored or fetched; a notice says so. |
+| `sendPhoto`, `sendDocument` | `caption` is the message. An uploaded file is kept as an [attachment](message-model.md#attachments) and an address as a link that is not fetched. A Telegram file ID means nothing here, and a notice says so. |
 | `getMe` | Answers with the integration's name, for tools that check the token. |
 | any other | `404`. In particular there is no `getUpdates`, so a tool cannot look up a chat ID: type any number. |
 

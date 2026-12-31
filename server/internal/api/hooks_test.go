@@ -127,14 +127,14 @@ func TestDiscordUnsupportedFeaturesKeepTheText(t *testing.T) {
 	r := e.hook("/hooks/discord/"+cred, ct, body)
 	wantStatus(t, "unsupported features", r, 204)
 	m := e.stored()[0]
-	want := "discord features received and not shown: components, poll|discord files were not stored: a.txt"
+	want := "discord features received and not shown: components, poll"
 	if got := strings.Join(m.Metadata.FallbackNotices, "|"); m.Text != "x" || got != want {
 		t.Errorf("text %q, notices %q, want %q", m.Text, got, want)
 	}
 }
 
 // Intent: an alert with a screenshot far over the text limit still arrives, and one with nothing but a file or a poll says so.
-func TestDiscordFilesAreDiscardedWhileReading(t *testing.T) {
+func TestDiscordFilesDoNotCountAsText(t *testing.T) {
 	e := newEnv(t, nil)
 	a := e.login()
 	_, cred := e.createIntegration(a, "Script", "discord")
@@ -156,7 +156,7 @@ func TestDiscordFilesAreDiscardedWhileReading(t *testing.T) {
 	}
 	ct, body = multipartBody(t, nil, map[string]string{"files[0]": "data"})
 	wantStatus(t, "file only", e.hook(path, ct, body), 204)
-	if m := last(); m.Text != "Files received and not stored: a.txt" {
+	if m := last(); m.Text != "Files received: a.txt" {
 		t.Errorf("file-only text = %q", m.Text)
 	}
 	wantStatus(t, "poll only", e.hook(path, "application/json", `{"poll":{"question":{"text":"Reboot now?"}}}`), 204)

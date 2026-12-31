@@ -7,19 +7,24 @@ import { errorText } from "./ui";
 
 const MIB = 1024 * 1024;
 const MAX_HOURS = 24 * 365;
+const MAX_FILE_MIB = 25;
 
 interface Form {
   duration: string;
   unit: "days" | "hours";
   size: string;
+  file: string;
 }
+
+const mibText = (bytes: number) => String(Math.round((bytes / MIB) * 100) / 100);
 
 function formFrom(s: Settings): Form {
   const days = s.retention_hours % 24 === 0;
   return {
     duration: String(days ? s.retention_hours / 24 : s.retention_hours),
     unit: days ? "days" : "hours",
-    size: String(Math.round((s.max_storage_bytes / MIB) * 100) / 100),
+    size: mibText(s.max_storage_bytes),
+    file: mibText(s.max_attachment_bytes),
   };
 }
 
@@ -38,6 +43,11 @@ function changes(form: Form, saved: Settings): Partial<Settings> | string {
     const mib = Number(form.size);
     if (!/^\d+$/.test(form.size.trim()) || mib < 1 || !Number.isSafeInteger(mib * MIB)) return "The storage limit must be a whole number of MiB, at least 1.";
     out.max_storage_bytes = mib * MIB;
+  }
+  if (form.file !== was.file) {
+    const mib = Number(form.file);
+    if (!/^\d+$/.test(form.file.trim()) || mib > MAX_FILE_MIB) return `The largest file must be a whole number of MiB, from 0 to ${MAX_FILE_MIB}.`;
+    out.max_attachment_bytes = mib * MIB;
   }
   return out;
 }
@@ -167,6 +177,13 @@ export function SettingsPage({ version }: { version: string }) {
             <input inputMode="numeric" value={form.size} disabled={busy} onChange={(e) => edit({ size: e.target.value })} />
           </label>
           <p className="muted">When messages reach this size, the oldest are deleted first, even before their time. The database file is somewhat larger than this.</p>
+          <label>
+            Largest file (MiB)
+            <input inputMode="numeric" value={form.file} disabled={busy} onChange={(e) => edit({ file: e.target.value })} />
+          </label>
+          <p className="muted">
+            A larger file is left out and the message says so. 0 keeps no files. Files count towards the storage limit and are deleted with their message; the files of one message can take up to a quarter of the limit.
+          </p>
           {confirm ? (
             <div className="confirm">
               <p>Messages beyond the new limits are deleted from the server at once. This cannot be undone.</p>

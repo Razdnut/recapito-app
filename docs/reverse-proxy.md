@@ -100,7 +100,7 @@ What the file does:
 - `proxy_buffering off` sends stream lines on at once, and `proxy_read_timeout 90s` stays above the heartbeat.
 - The `recapito` log format writes `/hooks/discord/REDACTED` instead of the webhook secret (`/notify/REDACTED` for Apprise, `/botREDACTED` for Telegram) and leaves out the query string. It logs no headers.
 - The error log keeps only critical entries. nginx writes the whole request line into every error entry, secret path and query included, and has no setting to leave it out. An upstream failure still shows in the access log as `502` or `504`.
-- `client_max_body_size 25m` lets senders attach files, which Recapito discards while keeping the message. With nginx's default of 1 MiB, an alert with a larger file would be refused.
+- `client_max_body_size 25m` lets senders attach files. With nginx's default of 1 MiB, an alert with a larger file would be refused.
 - Port 80 answers `308`, which keeps the method and body, so a sender configured with `http://` still delivers.
 
 The `map` and `log_format` lines must be at the `http` level, which is where nginx reads files in `conf.d`. If you include the file elsewhere, move those lines.
@@ -147,7 +147,7 @@ The blueprint sets `sso-enabled: false`. Senders, phones and ntfy subscribers ca
 
 If you want Pangolin's sign-in in front of the web app, leave it on and let phones and senders past it with rules. Open the resource's **Rules** tab, turn on **Enable Rules**, and add one rule for each path below, with action **Bypass Auth** and match type **Path**.
 
-The Android app needs the first four of these, and the last one to create integrations from the phone. Without them, webhooks can work while pairing fails, because the app gets Pangolin's sign-in instead of Recapito.
+The Android app needs the first four of these, `/api/v1/attachments/*` to show and save files (from version 0.16.0), and the last one to create integrations from the phone. Without them, webhooks can work while pairing fails, because the app gets Pangolin's sign-in instead of Recapito.
 
 | Path | Used for |
 | --- | --- |
@@ -155,6 +155,7 @@ The Android app needs the first four of these, and the last one to create integr
 | `/api/v1/messages` | Fetching messages |
 | `/api/v1/events/stream` | Real-time notifications |
 | `/api/v1/device/me` | Unpairing the phone, and checking whether it may create integrations |
+| `/api/v1/attachments/*` | Showing and saving attached files |
 | `/api/v1/device/integrations` | Creating integrations from the phone |
 
 Add only the senders you use:

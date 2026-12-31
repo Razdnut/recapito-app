@@ -80,8 +80,7 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 	// An unreadable Content-Type is treated as absent.
 	mediaType, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	var fields map[string]any
-	var files []string
-	var fileCount int
+	files := s.newIntake(r.Context())
 	var plain, format string
 
 	switch {
@@ -92,7 +91,7 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 		} else if err != nil {
 			return fail(http.StatusBadRequest, errBadBody)
 		}
-		fields, files, fileCount = formDoc(form.values), form.files, form.fileCount
+		fields, files = formDoc(form.values), form.files
 	default:
 		body, ok := s.hookBody(w, r, appriseStyle)
 		if !ok {
@@ -168,18 +167,19 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 	}
 	for _, key := range []string{"attachments", "attachment", "attach"} {
 		if v := fields[key]; v != nil && display(v) != "" {
-			notices = append(notices, "apprise attachments were received and not stored")
-			if text == "" {
-				text = "Attachments received and not stored."
+			if !appriseAttachments(v, files) {
+				notices = append(notices, "apprise attachments were received and not stored")
+				if text == "" && files.count == 0 {
+					text = "Attachments received and not stored."
+				}
 			}
 			break
 		}
 	}
-	if fileCount > 0 {
-		notices = append(notices, "apprise files were not stored: "+filesText(files, fileCount))
-		if text == "" {
-			text = "Files received and not stored: " + filesText(files, fileCount)
-		}
+	notices = append(notices, files.notices("apprise files were not stored")...)
+	msg.Attachments = files.kept
+	if text == "" && files.count > 0 {
+		text = files.text()
 	}
 	if hookRunes(text) > maxTextRunes {
 		text = hookTruncate(text, maxTextRunes)
@@ -192,4 +192,31 @@ func (s *Server) appriseMessage(w http.ResponseWriter, r *http.Request) (model.M
 		return fail(http.StatusBadRequest, errEmpty)
 	}
 	return msg, true
+}
+
+// appriseAttachments takes the files of a JSON request, each an object with its
+// content in base64 or an address. It reports whether it could take them all.
+func appriseAttachments(v any, files *fileIntake) bool {
+	list, ok := v.([]any)
+	if !ok {
+		list = []any{v}
+	}
+	all := true
+	for _, item := range list {
+		address, _ := item.(string)
+		var name, content string
+		if o, ok := item.(map[string]any); ok {
+			address, _ = o["url"].(string)
+			name, _ = o["filename"].(string)
+			content, _ = o["base64"].(string)
+		}
+		switch {
+		case content != "" && files.takeBase64(name, content):
+		case safeHTTPURL(address):
+			files.link(name, address)
+		default:
+			all = false
+		}
+	}
+	return all
 }

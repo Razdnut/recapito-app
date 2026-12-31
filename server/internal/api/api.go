@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"recapito/server/internal/hub"
@@ -96,6 +97,8 @@ type Server struct {
 	streams   *limit.Gate
 	dummyHash string
 	failures  failureWindow
+
+	fileMemory atomic.Int64 // see maxFileMemory
 }
 
 // New builds the API on top of st.
@@ -158,6 +161,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/device/me", s.handleDeviceSelfRevoke)
 	mux.HandleFunc("POST /api/v1/device/integrations", s.handleDeviceCreateIntegration)
 	mux.HandleFunc("GET /api/v1/messages", s.handleListMessages)
+	mux.HandleFunc("GET /api/v1/attachments/{id}", s.handleAttachment)
 	mux.HandleFunc("GET /api/v1/events/stream", s.handleStream)
 
 	mux.HandleFunc("POST /api/v1/admin/login", s.handleLogin)

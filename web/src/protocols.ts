@@ -27,8 +27,10 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "Priority / X-Priority / P", note: "1 to 5, or min, low, default, high, urgent." },
       { name: "Tags / X-Tags / Ta", note: "Comma-separated tags." },
       { name: "Click / X-Click", note: "A link, shown as text." },
+      { name: "Filename / X-Filename", note: "The body is a file with this name; Message then carries the text." },
+      { name: "Attach / X-Attach", note: "The address of a file, shown as a link. The server does not fetch it." },
     ],
-    unsupported: "The message always arrives. Attachments are not stored, a delayed message is delivered at once, and email, call and action buttons are not carried out; each message lists what was not applied. Markdown is shown when the sender turns it on; the icon is not kept.",
+    unsupported: "The message always arrives. A delayed message is delivered at once, and email, call and action buttons are not carried out; each message lists what was not applied. Markdown is shown when the sender turns it on; the icon is not kept.",
     needsTopic: true,
   },
   {
@@ -42,7 +44,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title", note: "Notification title." },
       { name: "priority", note: "0 to 10; the original value is kept and mapped to five levels." },
     ],
-    unsupported: "extras other than Markdown and files are not stored; the message lists what was not applied. A priority outside 0 to 10 counts as the nearest end. Gotify's own management API is not supported.",
+    unsupported: "extras other than Markdown are not stored; the message lists what was not applied. A priority outside 0 to 10 counts as the nearest end. Gotify's own management API is not supported.",
     needsTopic: false,
   },
   {
@@ -54,10 +56,10 @@ export const PROTOCOLS: ProtocolInfo[] = [
     fields: [
       { name: "content", note: "Message text, up to 2,000 characters." },
       { name: "embeds", note: "title, description, url, color and fields." },
-      { name: "payload_json", note: "For multipart bodies." },
+      { name: "payload_json", note: "For multipart bodies, which can carry files." },
       { name: "?wait=true", note: "Answers 200 with a message id instead of 204." },
     ],
-    unsupported: "Files, components, polls and threads are not shown; the message still arrives and lists what was not applied.",
+    unsupported: "Components, polls and threads are not shown; the message still arrives and lists what was not applied.",
     needsTopic: false,
   },
   {
@@ -83,7 +85,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title / subject", note: "Notification title, unless you choose another field." },
       { name: "message / text / body", note: "Message text. Without one, the whole payload is shown." },
     ],
-    unsupported: "Files are not stored. There is no template language: you choose fields from the last payload.",
+    unsupported: "There is no template language: you choose fields from the last payload.",
     needsTopic: false,
   },
   {
@@ -97,7 +99,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "title", note: "Notification title." },
       { name: "type", note: "info, success, warning or failure." },
     ],
-    unsupported: "Messages are kept here, not forwarded to other services. Attachments are not stored; the message lists what was not applied.",
+    unsupported: "Messages are kept here, not forwarded to other services. The message lists what was not applied.",
     needsTopic: false,
   },
   {
@@ -111,7 +113,7 @@ export const PROTOCOLS: ProtocolInfo[] = [
       { name: "parse_mode", note: "HTML tags and MarkdownV2 escapes are removed." },
       { name: "disable_notification", note: "Delivers with low priority." },
     ],
-    unsupported: "Only sendMessage, sendPhoto, sendDocument and getMe. Files and buttons are not stored; the message says so.",
+    unsupported: "Only sendMessage, sendPhoto, sendDocument and getMe. Buttons are not stored, nor files named only by a Telegram file ID; the message says so.",
     needsTopic: false,
   },
 ];

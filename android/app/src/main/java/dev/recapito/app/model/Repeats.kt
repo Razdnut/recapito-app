@@ -15,13 +15,13 @@ data class Repeats(val messages: List<Message>) {
 
 /**
  * Folds [messages], newest first, into groups of the same source, title, text and priority where
- * each arrived within an hour of the next. Groups keep the order of their latest message.
+ * each arrived within an hour of the next. Every kept file is one of a kind, so a message with one keeps its own row. Groups keep the order of their latest message.
  */
 fun groupRepeats(messages: List<Message>): List<Repeats> {
     val groups = mutableListOf<MutableList<Message>>()
     val open = HashMap<List<Any>, Int>()
     for (m in messages) {
-        val key = listOf(m.integrationId, m.title, m.text, m.priority, m.clickUrl)
+        val key = listOf(m.integrationId, m.title, m.text, m.priority, m.clickUrl, m.attachments)
         val at = open[key]
         if (at != null && near(m, groups[at].last())) {
             groups[at].add(m)

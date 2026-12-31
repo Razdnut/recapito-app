@@ -27,6 +27,30 @@ data class StyledRange(val style: String, val start: Int, val end: Int) {
     }
 }
 
+/**
+ * A file sent with a message: kept by the server ([id], [type] and [size] are set) or only linked to
+ * by the sender ([url] is set), which nothing here opens before the user asks.
+ */
+data class Attachment(val name: String, val id: String = "", val type: String = "", val size: Long = 0, val url: String = "") {
+    /** The server says so only after looking at the content, never on the sender's word. */
+    val isImage get() = id.isNotEmpty() && type.startsWith("image/")
+
+    companion object {
+        fun fromJson(a: JSONArray?): List<Attachment> = buildList {
+            if (a != null) for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val f = Attachment(o.optString("name").ifBlank { "file" }, o.optString("id"), o.optString("type"), o.optLong("size"), o.optString("url"))
+                if (f.id.isNotEmpty() || f.url.isNotEmpty()) add(f)
+            }
+        }
+
+        fun toJson(files: List<Attachment>): String =
+            if (files.isEmpty()) "" else JSONArray(files.map {
+                JSONObject().put("name", it.name).put("id", it.id).put("type", it.type).put("size", it.size).put("url", it.url)
+            }).toString()
+    }
+}
+
 /** A notification as delivered by the private API; text and title are plain text, never markup. */
 data class Message(
     val id: String,
@@ -49,6 +73,7 @@ data class Message(
     val notices: List<String> = emptyList(),
     /** Bold, italic and the like in [text]; the text itself holds no marks. */
     val styles: List<StyledRange> = emptyList(),
+    val attachments: List<Attachment> = emptyList(),
     /** Kept by this phone alone: the store sets it on arrival, and the server knows nothing of it. */
     val unread: Boolean = false,
 ) {
@@ -87,6 +112,7 @@ data class Message(
                 iconUrl = meta?.optString("icon_url").orEmpty(),
                 notices = texts(meta?.optJSONArray("fallback_notices")),
                 styles = StyledRange.fromJson(o.optJSONArray("styles"), o.optString("text").length),
+                attachments = Attachment.fromJson(o.optJSONArray("attachments")),
             )
         }
 

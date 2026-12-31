@@ -158,7 +158,7 @@ func TestStreamReportsMessagesRemovedForSpace(t *testing.T) {
 	_, loud := e.createIntegration(a, "Loud", "webhook")
 	e.ingest(quiet, "keep me", "x")
 	limit := int64(1 << 20)
-	if _, err := e.st.UpdateSettings(ctx, nil, &limit); err != nil {
+	if _, err := e.st.UpdateSettings(ctx, nil, &limit, nil); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 60; i++ {

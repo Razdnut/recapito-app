@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type CredentialResult, type Integration, type Message } from "./api";
+import { Attachments } from "./Attachments";
 import { freshCredentials } from "./fresh";
 import { FieldMapping } from "./FieldMapping";
 import { endpointFor, exampleFor, interimExample, protocolInfo } from "./protocols";
@@ -222,7 +223,7 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
   );
 }
 
-/** Message fields are rendered as React text children, never as markup or links; StyledText adds the styles. */
+/** Message fields are rendered as React text children, never as markup; StyledText adds the styles and Attachments the files. */
 export function MessageRow({ m }: { m: Message }) {
   return (
     <li>
@@ -234,6 +235,7 @@ export function MessageRow({ m }: { m: Message }) {
         <p className="msg-text">
           <StyledText text={m.text} styles={m.styles} />
         </p>
+        {m.attachments && m.attachments.length > 0 && <Attachments files={m.attachments} />}
         <p className={m.priority.mapped === "urgent" ? "msg-priority urgent" : "msg-priority"}>priority {m.priority.mapped}</p>
         {m.metadata?.tags && m.metadata.tags.length > 0 && <p className="muted">Tags: {m.metadata.tags.join(", ")}</p>}
         {m.metadata?.click_url && <p className="muted">Link: {m.metadata.click_url}</p>}

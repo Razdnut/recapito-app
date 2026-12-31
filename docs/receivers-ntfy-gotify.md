@@ -33,9 +33,10 @@ When two aliases of one option carry different values, the first in the order ab
 
 Deviations from ntfy 2.38.4:
 
-- Options that are noted and not carried out: `Attach`, `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). The notice never repeats an email address or a phone number.
+- Options that are noted and not carried out: `Email`, `Call`, `Template`, `Cache`, `Firebase`, `UnifiedPush`, `Sequence-ID` (and their `X-` and short forms, and the JSON fields). The notice never repeats an email address or a phone number.
 - `Delay` / `At` / `In`: the message is delivered at once, and the notice holds the time that was requested.
-- An uploaded file (`curl -T`, `Filename`) is read and discarded, up to 25 MiB. Its name goes in a notice, and in the text when the request has no other message. A text file within the body limit is shown as text. A file has to arrive within the server's 30 second read limit.
+- An uploaded file (`Filename`, or a JPEG, PNG, GIF or WebP image as the whole body, as `curl -T photo.jpg` sends) is kept as an [attachment](message-model.md#attachments), within the limits given there. Without a `Message`, a text file within the body limit is also shown as text; for any other file the text names it. A file has to arrive within the server's 30 second read limit.
+- `Attach` with an `http` or `https` address becomes a link under the message, named by `Filename` or by the address; the server does not fetch it, so its size and type are not known. With any other address, `Attach` is noted and not carried out.
 - `Markdown` turns the text's marks into [styles](message-model.md#styles). Without it the text is stored as sent.
 - `Icon` and `Actions` of every kind are accepted. The icon URL and the action labels and URLs are discarded, and a notice such as "ntfy icon, view actions were received and not applied" names only what was sent. Uptime Kuma sends a view action whenever a monitor has a URL, and an icon when one is set.
 - An empty body with no title is `400`; ntfy stores the text `triggered`.
@@ -53,7 +54,7 @@ Deviations from ntfy 2.38.4:
 
 `POST /message` with a Gotify application credential as `X-Gotify-Key`, a `token` query parameter, or `Authorization: Bearer`. When more than one is present, only the first in that order is used: a bad header is never replaced by a good query token. A bad credential gets Gotify's `401`.
 
-Bodies: `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data` (`curl -F`) with `title`, `message` and `priority`. File parts are read and discarded, up to 25 MiB, with a notice. The answer is Gotify's message object: `id` (the server cursor), `appid` (a stable number per integration), `message`, `title`, `priority` (the value sent) and `date`.
+Bodies: `application/json`, `application/x-www-form-urlencoded` and `multipart/form-data` (`curl -F`) with `title`, `message` and `priority`. File parts are kept as [attachments](message-model.md#attachments), which Gotify itself does not do. The answer is Gotify's message object: `id` (the server cursor), `appid` (a stable number per integration), `message`, `title`, `priority` (the value sent) and `date`.
 
 Deviations from Gotify 3.2.0:
 

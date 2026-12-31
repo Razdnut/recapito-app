@@ -108,15 +108,14 @@ func telegramNumber(id string) int64 {
 }
 
 type telegramParams struct {
-	values    map[string]string
-	files     []string
-	fileCount int
+	values map[string]string
+	files  *fileIntake
 }
 
 // telegramInput reads parameters as the Bot API takes them: query string,
 // form, multipart or JSON. The body wins over the query.
 func (s *Server) telegramInput(w http.ResponseWriter, r *http.Request) (telegramParams, bool) {
-	in := telegramParams{values: map[string]string{}}
+	in := telegramParams{values: map[string]string{}, files: s.newIntake(r.Context())}
 	add := func(v map[string][]string) {
 		for k, x := range v {
 			in.values[k] = x[0]
@@ -136,7 +135,7 @@ func (s *Server) telegramInput(w http.ResponseWriter, r *http.Request) (telegram
 			return fail(http.StatusBadRequest, errBadBody)
 		}
 		add(form.values)
-		in.files, in.fileCount = form.files, form.fileCount
+		in.files = form.files
 		return in, true
 	}
 	body, ok := s.hookBody(w, r, telegramStyle)
@@ -198,18 +197,20 @@ func telegramMessage(method string, in telegramParams) (model.Message, bool) {
 		notices = append(notices, "telegram buttons were received and not applied")
 	}
 	if method != "sendmessage" {
-		var what string
-		if in.fileCount > 0 {
-			what = filesText(in.files, in.fileCount)
-		} else if in.values["photo"] != "" || in.values["document"] != "" {
-			// An address or a Telegram file id, neither of which is fetched.
-			what = strings.TrimPrefix(method, "send")
-		}
-		if what != "" {
-			notices = append(notices, "telegram files were not stored: "+what)
-			if text == "" {
-				text = "Files received and not stored: " + what
+		kind := strings.TrimPrefix(method, "send")
+		if v := in.values[kind]; in.files.count == 0 && v != "" {
+			if safeHTTPURL(v) {
+				in.files.link("", v)
+			} else {
+				// The id of a file that only Telegram has.
+				in.files.count, in.files.names = 1, []string{kind}
+				in.files.lose(kind, "Telegram has it, not the request")
 			}
+		}
+		notices = append(notices, in.files.notices("telegram files were not stored")...)
+		msg.Attachments = in.files.kept
+		if text == "" && in.files.count > 0 {
+			text = in.files.text()
 		}
 	}
 	if hookRunes(text) > maxTextRunes {

@@ -154,7 +154,7 @@ func TestRetentionDefaultsToSevenDays(t *testing.T) {
 	}
 	// Retention is configurable.
 	three := 3
-	if _, err := st.UpdateSettings(ctx, &three, nil); err != nil {
+	if _, err := st.UpdateSettings(ctx, &three, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	page, _ = st.List(ctx, MessageFilter{})
@@ -169,7 +169,7 @@ func TestStoredRetentionOutlivesTheDefault(t *testing.T) {
 	st, _, _ := newStore(t)
 	ctx := context.Background()
 	limit := int64(64 << 20)
-	if set, err := st.UpdateSettings(ctx, nil, &limit); err != nil || set.RetentionHours != DefaultRetentionHours {
+	if set, err := st.UpdateSettings(ctx, nil, &limit, nil); err != nil || set.RetentionHours != DefaultRetentionHours {
 		t.Fatalf("storage-only change: %+v, %v", set, err)
 	}
 	var n int
@@ -177,7 +177,7 @@ func TestStoredRetentionOutlivesTheDefault(t *testing.T) {
 		t.Fatalf("a storage-only change stored a retention: %d, %v", n, err)
 	}
 	twelve := 12
-	if _, err := st.UpdateSettings(ctx, &twelve, nil); err != nil {
+	if _, err := st.UpdateSettings(ctx, &twelve, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if set, _ := st.Settings(ctx); set.RetentionHours != 12 || set.MaxStorageBytes != limit {
@@ -200,7 +200,7 @@ func TestStorageLimitDropsOldestKeepsNewest(t *testing.T) {
 		ids = append(ids, m.ID)
 	}
 	limit := int64(MinMaxStorageBytes) // 1 MiB: three 300 KiB messages fit
-	if _, err := st.UpdateSettings(ctx, nil, &limit); err != nil {
+	if _, err := st.UpdateSettings(ctx, nil, &limit, nil); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ := st.List(ctx, MessageFilter{}); len(p.Messages) != 3 {
@@ -430,7 +430,7 @@ func TestStorageLimitProtectsOtherSources(t *testing.T) {
 	quiet, _, _ := st.CreateIntegration(ctx, "Backup", "webhook", "")
 	loud, _, _ := st.CreateIntegration(ctx, "Loud", "webhook", "")
 	limit := int64(MinMaxStorageBytes)
-	if _, err := st.UpdateSettings(ctx, nil, &limit); err != nil {
+	if _, err := st.UpdateSettings(ctx, nil, &limit, nil); err != nil {
 		t.Fatal(err)
 	}
 	put := func(i Integration, n int) {

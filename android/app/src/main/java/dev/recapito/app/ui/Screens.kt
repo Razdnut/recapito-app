@@ -258,6 +258,7 @@ private fun MessageDetail(app: RecapitoApp, ctx: Context, m: Message, onBack: ()
     if (m.text.isNotBlank()) SelectionContainer {
         Text(highlighted(m.text, "", Color.Transparent, m.styles), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Spacing.s).testTag("detail_text"))
     }
+    if (m.attachments.isNotEmpty()) Attachments(app, ctx, m.attachments)
     Spacer(Modifier.height(Spacing.s))
     Column(Modifier.fillMaxWidth().testTag("detail_fields")) {
         androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp)

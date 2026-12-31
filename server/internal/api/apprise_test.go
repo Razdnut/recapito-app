@@ -27,7 +27,7 @@ func TestAppriseReadsWhatAppriseSends(t *testing.T) {
 		{name: "plain with headers", path: "/notify/" + key, contentType: "text/plain",
 			header: map[string]string{"X-Apprise-Title": "Deploy", "X-Apprise-Type": "info"}, body: "a=b is deployed", title: "Deploy", text: "a=b is deployed", priority: "default"},
 		{name: "query and attachment", path: "/notify/" + key + "?title=Q", contentType: "application/json",
-			body: `{"attachments":[{"filename":"a","base64":"eA=="}]}`, title: "Q", text: "Attachments received and not stored.", priority: "default", notice: "not stored"},
+			body: `{"attachments":[{"filename":"a","base64":"eA=="}]}`, title: "Q", text: "Files received: a", priority: "default"},
 		{name: "header wins", path: "/notify/wrong", contentType: "application/json", header: map[string]string{"X-Apprise-Config-ID": key},
 			body: `{"body":"x"}`, text: "x", priority: "default"},
 	}
@@ -49,7 +49,7 @@ func TestAppriseReadsWhatAppriseSends(t *testing.T) {
 	if res := e.hook("/notify/"+key, ct, body); res.Status != http.StatusOK {
 		t.Fatalf("multipart: %d %s", res.Status, res.Body)
 	}
-	if _, text, _, _, notices := e.last(); text != "see file" || len(notices) != 1 {
+	if _, text, _, _, notices := e.last(); text != "see file" || len(notices) != 0 {
 		t.Errorf("multipart: %q %v", text, notices)
 	}
 

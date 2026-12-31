@@ -60,6 +60,9 @@ func TestUpgradeFromSchema1(t *testing.T) {
 	if err := st.db.QueryRow("SELECT total_bytes FROM source_stats WHERE integration_id = 'int_old'").Scan(&held); err != nil || held != 42 {
 		t.Errorf("bytes held by the old source = %d, %v", held, err)
 	}
+	if set, err := st.Settings(ctx); err != nil || set.MaxAttachmentBytes != DefaultMaxAttachmentBytes {
+		t.Errorf("settings after upgrade = %+v, %v", set, err)
+	}
 	if _, _, err := st.CreateIntegration(ctx, "Alerts", "webhook", ""); err != nil {
 		t.Errorf("create webhook after upgrade: %v", err)
 	}

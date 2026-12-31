@@ -1,6 +1,9 @@
 package dev.recapito.app
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.DocumentsContract
 import dev.recapito.app.data.AppSettings
 import dev.recapito.app.data.CredentialVault
 import dev.recapito.app.data.DurableFlag
@@ -14,7 +17,12 @@ import dev.recapito.app.net.Backoff
 import dev.recapito.app.net.CreationAccess
 import dev.recapito.app.net.HttpApi
 import dev.recapito.app.net.UnauthorizedException
+import dev.recapito.app.model.Attachment
 import dev.recapito.app.model.SourceProtocol
+import dev.recapito.app.ui.CannotSaveException
+import dev.recapito.app.ui.SaveState
+import dev.recapito.app.ui.attachmentFailure
+import dev.recapito.app.ui.decodePicture
 import dev.recapito.app.ui.CreationState
 import dev.recapito.app.ui.creationFailure
 import dev.recapito.app.model.groupRepeats
@@ -40,6 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -129,6 +138,45 @@ class RecapitoApp : Application() {
     private fun forgetCreation() {
         creationJob?.cancel()
         creation.value = CreationState.Idle
+    }
+
+    /** How saving each file is going, by its id; here, not in the screen, so that leaving it does not cut a file short. */
+    val saves = MutableStateFlow<Map<String, SaveState>>(emptyMap())
+
+    /** Fetches a kept file whole, gives it to [use] and removes it again: only what the person saves stays on the phone. */
+    private suspend fun <T> withFile(file: Attachment, use: (File) -> T): T = withContext(Dispatchers.IO) {
+        val held = File.createTempFile("attachment", null, cacheDir)
+        try {
+            held.outputStream().use { api().download(file, it) }
+            use(held)
+        } finally {
+            held.delete()
+        }
+    }
+
+    suspend fun loadPicture(file: Attachment): Bitmap = withFile(file, ::decodePicture)
+
+    /** Writes [file] to the document the person just created at [to], which is removed again if that fails. */
+    fun saveAttachment(file: Attachment, to: Uri) {
+        saves.update { it + (file.id to SaveState.Saving) }
+        scope.launch(Dispatchers.IO) {
+            val end = try {
+                withFile(file) { held ->
+                    val out = contentResolver.openOutputStream(to, "w") ?: throw CannotSaveException()
+                    try {
+                        out.use { o -> held.inputStream().use { it.copyTo(o) } }
+                    } catch (e: IOException) {
+                        throw CannotSaveException()
+                    }
+                }
+                SaveState.Saved
+            } catch (e: Exception) {
+                runCatching { DocumentsContract.deleteDocument(contentResolver, to) }
+                if (e is CancellationException) throw e
+                SaveState.Failed(attachmentFailure(e))
+            }
+            saves.update { it + (file.id to end) }
+        }
     }
 
     /** Starts the foreground service; if Android refuses (app in the background), keeps the connection in the process. */

@@ -309,9 +309,10 @@ fun MessageRow(m: Message, modifier: Modifier = Modifier, highlight: String = ""
     val accent = if (urgent) c.warn else MaterialTheme.colorScheme.onSurfaceVariant
     val titleColor = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     val repeated = if (count > 1) "×$count" else null
-    val meta = listOfNotNull(m.sourceName.ifBlank { null }, word, repeated).joinToString(" · ")
+    val files = when (val n = m.attachments.size) { 0 -> null; 1 -> "1 file"; else -> "$n files" }
+    val meta = listOfNotNull(m.sourceName.ifBlank { null }, word, files, repeated).joinToString(" · ")
     // TalkBack reads time, title, priority, source, whatever the visual order.
-    val spoken = listOfNotNull(if (unread) "Unread" else null, time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null },
+    val spoken = listOfNotNull(if (unread) "Unread" else null, time.ifBlank { null }, title.ifBlank { null }, word?.let { "$it priority" }, m.sourceName.ifBlank { null }, files,
         if (count > 1) "repeated $count times" else null).joinToString(", ")
     val mark = c.warnContainer
     val tap = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier

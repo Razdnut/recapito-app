@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"recapito/server/internal/hub"
 	"recapito/server/internal/model"
@@ -20,12 +21,18 @@ func (s *Server) publish(ctx context.Context, m model.Message, credential string
 	m.Metadata.FallbackNotices = capNotices(m.Metadata.FallbackNotices)
 	s.pubMu.Lock()
 	defer s.pubMu.Unlock()
-	var saved model.Message
-	var err error
-	if credential != "" {
-		saved, err = s.st.InsertSourceMessage(ctx, m, credential)
-	} else {
-		saved, err = s.st.InsertMessage(ctx, m)
+	insert := func() (model.Message, error) {
+		if credential != "" {
+			return s.st.InsertSourceMessage(ctx, m, credential)
+		}
+		return s.st.InsertMessage(ctx, m)
+	}
+	saved, err := insert()
+	if err != nil && len(m.Attachments) > 0 && store.IsFull(err) {
+		// The text may still fit, and it matters more than the files.
+		m.Metadata.FallbackNotices = append(m.Metadata.FallbackNotices, "files were not stored: the server's disk is full")
+		m.Attachments = slices.DeleteFunc(slices.Clone(m.Attachments), func(a model.Attachment) bool { return a.URL == "" })
+		saved, err = insert()
 	}
 	if err != nil {
 		return model.Message{}, err
