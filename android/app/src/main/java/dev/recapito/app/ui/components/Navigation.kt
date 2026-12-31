@@ -61,13 +61,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import dev.recapito.app.ui.theme.monoStyle
 
-enum class Glyph { Search, Phone, Back, Clear }
+enum class Glyph { Add, Search, Phone, Back, Clear }
 
 /** Icons drawn from strokes: the build carries no icon library, and the look uses one thin line weight. */
 private fun DrawScope.glyph(g: Glyph, color: Color) {
     val w = 2.dp.toPx()
     val s = size.width
     when (g) {
+        Glyph.Add -> {
+            drawLine(color, Offset(s * 0.5f, s * 0.14f), Offset(s * 0.5f, s * 0.86f), w, StrokeCap.Butt)
+            drawLine(color, Offset(s * 0.14f, s * 0.5f), Offset(s * 0.86f, s * 0.5f), w, StrokeCap.Butt)
+        }
         Glyph.Search -> {
             drawCircle(color, radius = s * 0.30f, center = Offset(s * 0.42f, s * 0.42f), style = Stroke(w))
             drawLine(color, Offset(s * 0.64f, s * 0.64f), Offset(s * 0.90f, s * 0.90f), w, StrokeCap.Butt)
@@ -194,6 +198,24 @@ fun SwitchRow(label: String, detail: String, checked: Boolean, onChange: (Boolea
             checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant, uncheckedThumbColor = MaterialTheme.colorScheme.outline,
             uncheckedBorderColor = MaterialTheme.colorScheme.outline))
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
+}
+
+/** One of several choices, with a line that explains it. */
+@Composable
+fun ChoiceRow(label: String, detail: String, selected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .heightIn(min = 56.dp).padding(vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RadioButton(selected, null)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
 }

@@ -156,6 +156,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/devices/pair", s.handlePair)
 	mux.HandleFunc("GET /api/v1/device/me", s.handleDeviceMe)
 	mux.HandleFunc("DELETE /api/v1/device/me", s.handleDeviceSelfRevoke)
+	mux.HandleFunc("POST /api/v1/device/integrations", s.handleDeviceCreateIntegration)
 	mux.HandleFunc("GET /api/v1/messages", s.handleListMessages)
 	mux.HandleFunc("GET /api/v1/events/stream", s.handleStream)
 
@@ -173,6 +174,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/integrations/{id}/test", s.handleTestIntegration)
 	mux.HandleFunc("GET /api/v1/admin/devices", s.handleListDevices)
 	mux.HandleFunc("POST /api/v1/admin/devices/pairing-token", s.handlePairingToken)
+	mux.HandleFunc("PATCH /api/v1/admin/devices/{id}", s.handleUpdateDevice)
 	mux.HandleFunc("DELETE /api/v1/admin/devices/{id}", s.handleRevokeDevice)
 	mux.HandleFunc("DELETE /api/v1/admin/messages/{id}", s.handleDeleteMessage)
 	mux.HandleFunc("DELETE /api/v1/admin/messages", s.handleClearMessages)

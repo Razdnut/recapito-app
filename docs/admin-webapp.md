@@ -20,7 +20,7 @@ Select **Send test message** and check **History** on the same page. This stores
 
 ## Manage device API clients
 
-On **Phones**, select **Create pairing code** to get a QR code, server address, and one-time code. Select the QR code to enlarge it. The code expires in ten minutes. [Pair the Android app](android.md#pair-with-your-server) by scanning the QR code or entering the address and code. Use **Phones** to list or revoke devices registered through the [device API](private-api.md#5-device-api).
+On **Phones**, select **Create pairing code** to get a QR code, server address, and one-time code. Select the QR code to enlarge it. The code expires in ten minutes. [Pair the Android app](android.md#pair-with-your-server) by scanning the QR code or entering the address and code. Tick **Can create** beside a phone to let it [create integrations from the app](android-screens.md); it is off for every phone at first, and a phone that is paired again starts without it. Use **Phones** to list or revoke devices registered through the [device API](private-api.md#5-device-api).
 
 ## Settings and security
 

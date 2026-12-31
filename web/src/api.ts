@@ -41,6 +41,7 @@ export interface Device {
   created_at: string;
   last_seen_at: string;
   connected: boolean;
+  can_create_integrations: boolean;
 }
 
 export interface PairingToken {
@@ -150,6 +151,8 @@ export const api = {
   deleteMessage: (id: string) => call<void>("DELETE", `/api/v1/admin/messages/${encodeURIComponent(id)}`),
   devices: () => call<{ devices: Device[] }>("GET", "/api/v1/admin/devices"),
   pairingToken: () => call<PairingToken>("POST", "/api/v1/admin/devices/pairing-token"),
+  allowCreating: (id: string, allowed: boolean) =>
+    call<{ device: Device }>("PATCH", `/api/v1/admin/devices/${encodeURIComponent(id)}`, { can_create_integrations: allowed }),
   revokeDevice: (id: string) => call<void>("DELETE", `/api/v1/admin/devices/${encodeURIComponent(id)}`),
   setMapping: (id: string, m: Mapping) =>
     call<{ integration: Integration }>("PUT", `/api/v1/admin/integrations/${encodeURIComponent(id)}/mapping`, m),

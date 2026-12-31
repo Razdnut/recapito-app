@@ -89,6 +89,20 @@ func (s *Server) handleDeviceMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleDeviceCreateIntegration lets a phone add an integration when the admin
+// allowed that phone to. It can neither list, change nor delete one.
+func (s *Server) handleDeviceCreateIntegration(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.deviceAuth(w, r)
+	if !ok {
+		return
+	}
+	if !d.CanCreateIntegrations {
+		writeError(w, http.StatusForbidden, "not_allowed", "This phone is not allowed to create integrations. Allow it on the Phones page.")
+		return
+	}
+	s.createIntegration(w, r)
+}
+
 func (s *Server) handleDeviceSelfRevoke(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.deviceAuth(w, r)
 	if !ok {

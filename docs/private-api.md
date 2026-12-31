@@ -24,7 +24,7 @@ Three distinct credential classes exist; none can substitute for another:
 2. **Device credentials** (Android clients):
    - Issued per paired device via an admin-generated pairing token (URL + secret or QR code).
    - High-entropy bearer token (`Authorization: Bearer <device_token>`), stored server-side as a hash, revocable per device without affecting other devices or integrations.
-   - Read-only for messages and event stream, plus device heartbeat/self-unregister. Cannot manage integrations or other devices.
+   - Read-only for messages and event stream, plus device heartbeat/self-unregister. A phone the admin allows can also create integrations (5.2a); no phone can list, change or delete them, or manage other devices.
 3. **Admin sessions** (admin webapp):
    - Distinct admin account credentials.
    - Authenticated via `HttpOnly`, `Secure`, `SameSite=Lax` session cookie.
@@ -99,10 +99,17 @@ The protocol receivers use the same storage path. See [server core](server-core.
 
 - `GET /api/v1/device/me`
   - Auth: `Authorization: Bearer <device_token>`
-  - Response `200 OK`: device metadata, `server_time`, `retention_hours`, `oldest_cursor`, `latest_cursor`.
+  - Response `200 OK`: device metadata (including `can_create_integrations`), `server_time`, `retention_hours`, `oldest_cursor`, `latest_cursor`.
 - `DELETE /api/v1/device/me`
   - Auth: `Authorization: Bearer <device_token>`
   - Self-revokes the calling device credential. Response `204 No Content`.
+
+### 5.2a Create an integration
+
+- `POST /api/v1/device/integrations`
+  - Auth: `Authorization: Bearer <device_token>` of a phone the admin allows with `PATCH /api/v1/admin/devices/{id}`. No phone is allowed until then.
+  - Request and response `201 Created`: the same as `POST /api/v1/admin/integrations` (6.2), including the credential, which is returned once.
+  - `403` with code `not_allowed` when the admin has not allowed this phone.
 
 ### 5.3 Message catch-up and listing (cursor-based)
 
@@ -187,7 +194,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 - `POST /api/v1/admin/integrations` — creates an integration (`name`, `protocol`, `topic` for ntfy). Returns `integration`, `credential`, `ingest_url`, and an `example`. For `discord`, `slack` or `webhook` it also returns `webhook_url`, and the example uses that address. For `apprise`, `webhook_url` is the `/notify/` address and `example` uses an `apprise://` address. For `telegram`, `webhook_url` is the `sendMessage` address.
 - `GET /api/v1/admin/integrations/{id}` — reads one integration record without its credential.
 - `PATCH /api/v1/admin/integrations/{id}` — updates the name or enabled state.
-- `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These two responses are the only ones that disclose the credential.
+- `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These responses, and creation from a phone (5.2a), are the only ones that disclose the credential.
 - `DELETE /api/v1/admin/integrations/{id}` — revokes and removes the integration.
 - `PUT /api/v1/admin/integrations/{id}/mapping` — replaces the field mapping of a `webhook` integration (`title`, `text`, `priority`, `link`; each a path of at most 200 bytes, empty to detect). The integration record returns it as `mapping`.
 - `GET /api/v1/admin/integrations/{id}/sample` — the last payload a `webhook` integration received: `received_at`, `body`, and `fields` (`path`, `preview`). `404` when there is none or it has expired.
@@ -195,7 +202,8 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 
 ### 6.3 Devices
 
-- `GET /api/v1/admin/devices` — lists paired devices (`id`, `name`, `created_at`, `last_seen_at`, `connected`).
+- `GET /api/v1/admin/devices` — lists paired devices (`id`, `name`, `created_at`, `last_seen_at`, `connected`, `can_create_integrations`).
+- `PATCH /api/v1/admin/devices/{id}` — `{"can_create_integrations": true}` lets that phone create integrations, `false` stops it at the next request.
 - `POST /api/v1/admin/devices/pairing-token` — creates a short-lived single-use pairing token and QR payload (`server_url`, `pairing_token`, `expires_at`).
 - `DELETE /api/v1/admin/devices/{id}` — revokes the device credential immediately and terminates active streams.
 

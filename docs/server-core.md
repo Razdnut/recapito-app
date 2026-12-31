@@ -62,7 +62,7 @@ If SQLite cannot take a write (disk full, read-only, locked past the timeout), s
 |---|---|---|---|
 | Source | `rcp_src_…` (256-bit random) | SHA-256 hash, plus a 4-character hint | Publish to its own integration; an ntfy credential also reads its own topic. |
 | Pairing | `rcp_pair_…`, 10 minutes, single use | SHA-256 hash | Create one device. |
-| Device | `rcp_dev_…` | SHA-256 hash | Read messages and the event stream; revoke itself. |
+| Device | `rcp_dev_…` | SHA-256 hash | Read messages and the event stream; revoke itself; create integrations if the admin allows that phone. |
 | Admin session | `rcp_sess_…` cookie, 24 hours | SHA-256 hash | Everything under `/api/v1/admin`; mutations also need `X-CSRF-Token`. |
 | Admin password | — | argon2id | Log in. |
 

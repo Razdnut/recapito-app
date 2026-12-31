@@ -98,7 +98,7 @@ private fun StatusNotices(app: RecapitoApp, canPost: Boolean, onAllow: () -> Uni
 }
 
 @Composable
-fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSearch: () -> Unit, onPhone: () -> Unit, onOpen: (String) -> Unit) {
+fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSearch: () -> Unit, onPhone: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit) {
     val version by app.store.version.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by rememberSaveable { mutableIntStateOf(0) }
@@ -110,6 +110,7 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
     val c = Recapito.colors
     Column(Modifier.fillMaxSize()) {
         TopBar(actions = {
+            IconAction(Glyph.Add, "New integration", onNew, c.headText, Modifier.testTag("new_integration_button"))
             IconAction(Glyph.Search, "Search messages", onSearch, c.headText, Modifier.testTag("search_button"))
             IconAction(Glyph.Phone, "This phone", onPhone, c.headText, Modifier.testTag("phone_button"))
         }, connection = connectionLine(app))

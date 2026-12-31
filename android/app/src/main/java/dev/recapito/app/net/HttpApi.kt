@@ -1,6 +1,8 @@
 package dev.recapito.app.net
 
 import dev.recapito.app.model.Message
+import dev.recapito.app.model.NewIntegration
+import dev.recapito.app.model.SourceProtocol
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -149,6 +151,59 @@ class HttpApi(
             } finally {
                 c.disconnect()
             }
+        }
+    }
+
+    suspend fun creationAccess(): CreationAccess = withContext(Dispatchers.IO) {
+        val c = open("/api/v1/device/me", "GET", readTimeoutMs = 15_000)
+        try {
+            val device = answer(c).optJSONObject("device") ?: throw NotRecapitoException()
+            when {
+                !device.has("can_create_integrations") -> CreationAccess.Unsupported
+                device.getBoolean("can_create_integrations") -> CreationAccess.Allowed
+                else -> CreationAccess.NotAllowed
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    suspend fun createIntegration(name: String, protocol: SourceProtocol, topic: String): NewIntegration = withContext(Dispatchers.IO) {
+        val c = open("/api/v1/device/integrations", "POST", readTimeoutMs = 20_000)
+        try {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val req = JSONObject().put("name", name).put("protocol", protocol.id)
+            if (protocol.needsTopic) req.put("topic", topic)
+            val body = req.toString().toByteArray(Charsets.UTF_8)
+            // Without a fixed length the client may send the request again by itself, which would create two.
+            c.setFixedLengthStreamingMode(body.size)
+            c.outputStream.use { it.write(body) }
+            val o = answer(c)
+            val i = o.optJSONObject("integration") ?: throw NotRecapitoException()
+            NewIntegration(i.getString("name"), protocol, i.optString("topic"), o.getString("credential"), o.optString("webhook_url"))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    // Tells Recapito's own refusals from those of a proxy: a proxy's sign-in also answers 401 or 403, or
+    // redirects, and must not read as a revoked phone.
+    private fun answer(c: HttpURLConnection): JSONObject {
+        c.instanceFollowRedirects = false
+        val code = c.responseCode
+        val ok = code in 200..299
+        val body = (if (ok) c.inputStream else c.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val o = runCatching { JSONObject(body) }.getOrNull()
+        if (ok) return o ?: throw NotRecapitoException()
+        val error = o?.optJSONObject("error")
+        val said = error?.optString("code").orEmpty()
+        when {
+            code == 401 && said == "unauthorized" -> throw UnauthorizedException()
+            said == "invalid_request" -> throw ApiException(code, "The server refused the name or the topic. api, hooks, healthz, assets and message cannot be topics.")
+            error != null && said.isNotEmpty() -> throw ApiException(code, error.optString("message"))
+            code >= 500 -> throw ApiException(code, "The server answered $code. Try again later.")
+            else -> throw NotRecapitoException()
         }
     }
 
