@@ -22,6 +22,7 @@ import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -185,6 +186,25 @@ class HttpApi(
             val o = answer(c)
             val i = o.optJSONObject("integration") ?: throw NotRecapitoException()
             NewIntegration(i.getString("name"), protocol, i.optString("topic"), o.getString("credential"), o.optString("webhook_url"))
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Also returns when the integration is gone already: that is what was asked for. */
+    suspend fun deleteIntegration(id: String): Unit = withContext(Dispatchers.IO) {
+        val c = open("/api/v1/device/integrations?id=" + URLEncoder.encode(id, "UTF-8"), "DELETE", readTimeoutMs = 20_000)
+        try {
+            c.instanceFollowRedirects = false
+            val code = c.responseCode
+            if (code == 204) return@withContext
+            val body = c.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val o = runCatching { JSONObject(body) }.getOrNull()
+            when {
+                code == 404 && o?.optJSONObject("error")?.optString("code") == "not_found" -> Unit
+                code == 405 -> throw ApiException(code, "Your server is older than this feature. Update it to 0.17.0 or later, or delete the integration in the admin page.")
+                else -> refuse(code, o)
+            }
         } finally {
             c.disconnect()
         }

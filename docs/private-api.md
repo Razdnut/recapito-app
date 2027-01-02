@@ -24,7 +24,7 @@ Three distinct credential classes exist; none can substitute for another:
 2. **Device credentials** (Android clients):
    - Issued per paired device via an admin-generated pairing token (URL + secret or QR code).
    - High-entropy bearer token (`Authorization: Bearer <device_token>`), stored server-side as a hash, revocable per device without affecting other devices or integrations.
-   - Read-only for messages and event stream, plus device heartbeat/self-unregister. A phone the admin allows can also create integrations (5.2a); no phone can list, change or delete them, or manage other devices.
+   - Read-only for messages and event stream, plus device heartbeat/self-unregister. A phone the admin allows can also create and delete integrations (5.2a); no phone can read their settings or change them, or manage other devices.
 3. **Admin sessions** (admin webapp):
    - Distinct admin account credentials.
    - Authenticated via `HttpOnly`, `Secure`, `SameSite=Lax` session cookie.
@@ -104,12 +104,15 @@ The protocol receivers use the same storage path. See [server core](server-core.
   - Auth: `Authorization: Bearer <device_token>`
   - Self-revokes the calling device credential. Response `204 No Content`.
 
-### 5.2a Create an integration
+### 5.2a Create and delete integrations
 
 - `POST /api/v1/device/integrations`
   - Auth: `Authorization: Bearer <device_token>` of a phone the admin allows with `PATCH /api/v1/admin/devices/{id}`. No phone is allowed until then.
   - Request and response `201 Created`: the same as `POST /api/v1/admin/integrations` (6.2), including the credential, which is returned once.
   - `403` with code `not_allowed` when the admin has not allowed this phone.
+- `DELETE /api/v1/device/integrations?id={integration_id}`
+  - Auth: the same permission as creating.
+  - `204 No Content`: the integration is revoked and removed, as by `DELETE /api/v1/admin/integrations/{id}` (6.2). `404` with code `not_found` when it does not exist, `403` with code `not_allowed` as above.
 
 ### 5.2b Download an attachment
 
@@ -179,9 +182,10 @@ Recapito provides a persistent event stream for authenticated API clients:
     - `after_cursor` query parameter or standard `Last-Event-ID` header (containing the last processed `cursor`).
     - When `after_cursor` is supplied, the server replays retained messages with `cursor > after_cursor` in ascending order before switching to live delivery.
   - Frame types:
-    - `event: ready` — sent immediately after auth: `{"type":"ready","server_time":"...","latest_cursor":43,"gap_detected":false,"heartbeat_seconds":25}`; `heartbeat_seconds` is the interval this server uses for heartbeats, so a client can size its silence timeout (clients of older servers get no such field)
+    - `event: ready` — sent immediately after auth: `{"type":"ready","server_time":"...","latest_cursor":43,"gap_detected":false,"heartbeat_seconds":25,"integration_ids":["int_01J..."]}`; `heartbeat_seconds` is the interval this server uses for heartbeats, so a client can size its silence timeout (clients of older servers get no such field). `integration_ids` names every integration that exists (from 0.17.0), so a client that was away removes what it kept of any other; the server's own messages have the source `recapito`, which is never listed
     - `event: message` — `id: <cursor>`, data is the full `Message` JSON object.
     - `event: message_deleted` — `{"type":"message_deleted","id":"msg_01J...","cursor":43}` (or `{"type":"messages_cleared"}`).
+    - `event: integration_deleted` — `{"type":"integration_deleted","integration_id":"int_01J..."}`: the integration and all its messages are gone.
     - `event: heartbeat` — sent every 25 seconds (configurable) to keep NAT/proxy connections alive: `{"type":"heartbeat","server_time":"..."}`.
   - **Delivery guarantee**: At-least-once. On reconnect, a client may receive a message it already persisted locally; clients **must deduplicate by `message.id`**.
   - **Revocation behavior**: Revoking a device credential closes its active stream promptly (`401` on reconnect) and rejects subsequent requests.
@@ -203,7 +207,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 - `GET /api/v1/admin/integrations/{id}` — reads one integration record without its credential.
 - `PATCH /api/v1/admin/integrations/{id}` — updates the name or enabled state.
 - `POST /api/v1/admin/integrations/{id}/rotate` — invalidates the previous credential and returns the same fields as creation. These responses, and creation from a phone (5.2a), are the only ones that disclose the credential.
-- `DELETE /api/v1/admin/integrations/{id}` — revokes and removes the integration.
+- `DELETE /api/v1/admin/integrations/{id}` — revokes and removes the integration with its stored messages, and tells connected clients (`integration_deleted`, 5.4).
 - `PUT /api/v1/admin/integrations/{id}/mapping` — replaces the field mapping of a `webhook` integration (`title`, `text`, `priority`, `link`; each a path of at most 200 bytes, empty to detect). The integration record returns it as `mapping`.
 - `GET /api/v1/admin/integrations/{id}/sample` — the last payload a `webhook` integration received: `received_at`, `body`, and `fields` (`path`, `preview`). `404` when there is none or it has expired.
 - `POST /api/v1/admin/integrations/{id}/test` — stores a test notification directly and returns its `id` and `cursor`. This does not exercise the receiver adapter. Refer to [the sender examples](protocols.md) to test that path.
@@ -211,7 +215,7 @@ Except for login, admin endpoints require a valid admin session cookie. Authenti
 ### 6.3 Devices
 
 - `GET /api/v1/admin/devices` — lists paired devices (`id`, `name`, `created_at`, `last_seen_at`, `connected`, `can_create_integrations`).
-- `PATCH /api/v1/admin/devices/{id}` — `{"can_create_integrations": true}` lets that phone create integrations, `false` stops it at the next request.
+- `PATCH /api/v1/admin/devices/{id}` — `{"can_create_integrations": true}` lets that phone create and delete integrations, `false` stops it at the next request.
 - `POST /api/v1/admin/devices/pairing-token` — creates a short-lived single-use pairing token and QR payload (`server_url`, `pairing_token`, `expires_at`).
 - `DELETE /api/v1/admin/devices/{id}` — revokes the device credential immediately and terminates active streams.
 

@@ -10,7 +10,7 @@ The web app is served at `/` by the Recapito container or a binary built with `m
 2. Select **Create integration**. Copy the credential before leaving the detail page. For Discord, Slack, Webhook, Apprise or Telegram, copy the complete webhook address: it includes the credential.
 3. Set the destination and authentication in your sender according to the [receiver guides](protocols.md).
 
-The integration screen includes the supported fields, example requests, enable/disable, rotation, deletion, and recent history. Rotation invalidates the old credential immediately; update the sender before resuming delivery. If you did not save the credential, rotate it rather than trying to recover it from the list.
+The integration screen includes the supported fields, example requests, enable/disable, rotation, deletion, and recent history. Deleting an integration also deletes its messages, on the server and on every paired phone. Rotation invalidates the old credential immediately; update the sender before resuming delivery. If you did not save the credential, rotate it rather than trying to recover it from the list.
 
 A **Webhook** integration also has a **Fields** section: it shows the last payload received and lets you choose which values fill the title, text, priority and link. See [generic webhook](webhook-receivers.md#generic-webhook).
 
@@ -20,7 +20,7 @@ Select **Send test message** and check **History** on the same page. This stores
 
 ## Manage device API clients
 
-On **Phones**, select **Create pairing code** to get a QR code, server address, and one-time code. Select the QR code to enlarge it. The code expires in ten minutes. [Pair the Android app](android.md#pair-with-your-server) by scanning the QR code or entering the address and code. Tick **Can create** beside a phone to let it [create integrations from the app](android-screens.md); it is off for every phone at first, and a phone that is paired again starts without it. Use **Phones** to list or revoke devices registered through the [device API](private-api.md#5-device-api).
+On **Phones**, select **Create pairing code** to get a QR code, server address, and one-time code. Select the QR code to enlarge it. The code expires in ten minutes. [Pair the Android app](android.md#pair-with-your-server) by scanning the QR code or entering the address and code. Tick **Can manage** beside a phone to let it [create and delete integrations from the app](android-screens.md); it is off for every phone at first, and a phone that is paired again starts without it. Use **Phones** to list or revoke devices registered through the [device API](private-api.md#5-device-api).
 
 ## Settings and security
 

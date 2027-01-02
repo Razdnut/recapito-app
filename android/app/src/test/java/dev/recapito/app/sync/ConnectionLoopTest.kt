@@ -39,6 +39,7 @@ private class MemStore : MessageStore {
         return fresh
     }
     override fun delete(id: String) { rows.remove(id) }
+    override fun deleteSource(integrationId: String) { rows.values.removeAll { it.integrationId == integrationId } }
     override fun clear() = rows.clear()
     override fun cursor() = cur
     override fun setCursor(value: Long) { cur = value }
@@ -46,7 +47,7 @@ private class MemStore : MessageStore {
     override fun recent(limit: Int) = rows.values.sortedByDescending { it.cursor }.take(limit)
     override fun query(text: String, integrationId: String?, limit: Int) = emptyList<Message>()
     override fun countMatching(text: String, integrationId: String?) = 0
-    override fun sources() = emptyList<dev.recapito.app.data.SourceCount>()
+    override fun sources() = rows.values.groupBy { it.integrationId }.map { (id, own) -> dev.recapito.app.data.SourceCount(id, own[0].sourceName, own.size) }
     override fun get(id: String) = rows[id]
     override fun unreadCount(integrationId: String?) = 0
     override fun markRead(ids: Collection<String>) = Unit
@@ -166,5 +167,26 @@ class ConnectionLoopTest {
         })))
         ConnectionLoop(api, store, notifier, MutableStateFlow(ConnectionStatus()), Backoff(jitter = 0.0), { 0 }).run()
         assertEquals(0, store.count())
+    }
+
+    @Test fun anIntegrationDeletedOnTheServerGoesFromThePhone() = runTest {
+        val store = MemStore()
+        fun from(source: String, cursor: Long) = msg(cursor).copy(integrationId = source)
+        // Deleted while the phone was away: the ready frame no longer names it. The server's own messages are in no list.
+        listOf(from("int_1", 1), from("int_2", 2), from("int_3", 3), from("recapito", 4)).forEach(store::insert)
+        val api = ScriptedApi(streams = ArrayDeque(listOf({ _, emit ->
+            emit(ready)
+            assertEquals("a server that sends no list deletes nothing", 4, store.count())
+            emit(SseEvent(null, "ready", """{"type":"ready","integration_ids":["int_2","int_3"]}"""))
+            assertEquals(listOf("int_2", "int_3", "recapito"), store.rows.values.map { it.integrationId })
+            // Deleted while connected.
+            emit(SseEvent(null, "integration_deleted", """{"type":"integration_deleted","integration_id":"int_2"}"""))
+            assertEquals(listOf("int_3", "recapito"), store.rows.values.map { it.integrationId })
+            emit(SseEvent(null, "ready", """{"type":"ready","integration_ids":[]}"""))
+            throw UnauthorizedException()
+        })))
+        ConnectionLoop(api, store, notifier, MutableStateFlow(ConnectionStatus()), Backoff(jitter = 0.0), { 0 }).run()
+        assertEquals(listOf("recapito"), store.rows.values.map { it.integrationId })
+        assertEquals("the cursor stays, so nothing is fetched again", 4L, store.cursor())
     }
 }

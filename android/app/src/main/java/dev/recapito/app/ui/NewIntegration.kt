@@ -106,7 +106,7 @@ fun NewIntegrationScreen(app: RecapitoApp, onBack: () -> Unit) {
                     is Access.Known -> when (a.value) {
                         CreationAccess.Allowed -> IntegrationForm(s, app::dropCreationFailure, app::startCreation)
                         CreationAccess.NotAllowed -> Note("This phone may not create integrations yet. In the admin page, open Phones and " +
-                            "tick Can create for this phone, then check again.") { retry++ }
+                            "tick Can manage for this phone, then check again.") { retry++ }
                         CreationAccess.Unsupported -> Note("Your server is older than this feature. Update it to 0.15.0 or later, then check again.") { retry++ }
                     }
                 }

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -260,6 +261,74 @@ func TestPhoneCreatesIntegrationsOnlyWhenAllowed(t *testing.T) {
 	wantStatus(t, "revoke", e.do(a.req("DELETE", "/api/v1/admin/devices/"+id, nil)), 204)
 	wantStatus(t, "a revoked phone", create(dev, "alerts"), 401)
 	wantStatus(t, "allow a revoked phone", allow(true), 404)
+}
+
+// Intent: a deleted integration goes from the phones too: its messages leave the server, an open stream hears of it
+// in order, and a phone that was away learns from the ready frame which integrations still exist.
+func TestDeletedIntegrationLeavesThePhones(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	gone, src := e.createIntegration(a, "Test", "gotify")
+	kept, other := e.createIntegration(a, "Kuma", "gotify")
+	_, dev := e.pairDevice(a, "Pixel")
+	ready := func() (sseReader, []string) {
+		s, closeS, _ := e.openStream(req{path: "/api/v1/events/stream", bearer: dev})
+		t.Cleanup(closeS)
+		ev, data, err := s.within(3 * time.Second)
+		var r struct {
+			IntegrationIDs []string `json:"integration_ids"`
+		}
+		if json.Unmarshal([]byte(data), &r); ev != "ready" || err != nil || r.IntegrationIDs == nil {
+			t.Fatalf("first frame = %q %s, %v", ev, data, err)
+		}
+		return s, r.IntegrationIDs
+	}
+	s, ids := ready()
+	if len(ids) != 2 || !slices.Contains(ids, gone) || !slices.Contains(ids, kept) {
+		t.Fatalf("ready names %v, want both integrations", ids)
+	}
+	wantStatus(t, "publish", e.ingest(src, "", "before"), 201)
+	wantStatus(t, "publish", e.ingest(other, "", "other"), 201)
+	wantStatus(t, "delete", e.do(a.req("DELETE", "/api/v1/admin/integrations/"+gone, nil)), 204)
+	for _, want := range []string{"message", "message", "integration_deleted"} {
+		ev, data, err := s.within(3 * time.Second)
+		if ev != want || err != nil {
+			t.Fatalf("frame = %q %s, %v; want %s", ev, data, err, want)
+		}
+		if ev == "integration_deleted" && !strings.Contains(data, `"integration_id":"`+gone+`"`) {
+			t.Fatalf("integration_deleted = %s", data)
+		}
+	}
+	if left := e.stored(); len(left) != 1 || left[0].Source.IntegrationID != kept {
+		t.Fatalf("messages left = %+v, want only those of the other integration", left)
+	}
+	wantStatus(t, "delete the last one", e.do(a.req("DELETE", "/api/v1/admin/integrations/"+kept, nil)), 204)
+	_, ids = ready()
+	if len(ids) != 0 {
+		t.Fatalf("ready names %v, want none", ids)
+	}
+}
+
+// Intent: a phone deletes an integration only when the admin allows that phone to manage them.
+func TestPhoneDeletesIntegrationsOnlyWhenAllowed(t *testing.T) {
+	e := newEnv(t, nil)
+	a := e.login()
+	id, src := e.createIntegration(a, "Kuma", "gotify")
+	devID, dev := e.pairDevice(a, "Pixel")
+	del := func(tok, id string) resp {
+		return e.do(req{method: "DELETE", path: "/api/v1/device/integrations?id=" + id, bearer: tok})
+	}
+	wantStatus(t, "a phone not allowed", del(dev, id), 403)
+	wantStatus(t, "a source credential", del(src, id), 401)
+	wantStatus(t, "publishing after the refusals", e.ingest(src, "", "x"), 201)
+	wantStatus(t, "allow", e.do(a.req("PATCH", "/api/v1/admin/devices/"+devID, map[string]bool{"can_create_integrations": true})), 200)
+	wantStatus(t, "no id", del(dev, ""), 404)
+	wantStatus(t, "an allowed phone", del(dev, id), 204)
+	wantStatus(t, "a second time", del(dev, id), 404)
+	wantStatus(t, "publishing to the deleted integration", e.ingest(src, "", "x"), 401)
+	if left := e.stored(); len(left) != 0 {
+		t.Fatalf("messages left = %+v", left)
+	}
 }
 
 // Intent: "random write-only source credentials; separate revocable phone credentials" - no credential class works as another.

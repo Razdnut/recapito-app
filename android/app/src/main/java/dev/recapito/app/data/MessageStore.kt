@@ -4,7 +4,12 @@ import dev.recapito.app.model.Message
 import kotlinx.coroutines.flow.StateFlow
 
 /** One integration that has messages on the phone, for the source tabs. */
-data class SourceCount(val integrationId: String, val name: String, val count: Int)
+data class SourceCount(val integrationId: String, val name: String, val count: Int) {
+    /** False for the server's own messages, which belong to no integration. */
+    val isIntegration get() = integrationId != SERVER
+
+    private companion object { const val SERVER = "recapito" }
+}
 
 interface MessageStore {
     /** Increases after every committed change to the stored messages, so views refresh only when needed. */
@@ -17,6 +22,9 @@ interface MessageStore {
      */
     fun insert(m: Message): Boolean
     fun delete(id: String)
+
+    /** Removes every message of one source, and with them the source. */
+    fun deleteSource(integrationId: String)
     fun clear()
 
     /** Empties the store and sets the cursor and last-contact time in one transaction (used when pairing starts or ends). */

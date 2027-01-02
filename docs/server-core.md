@@ -66,7 +66,7 @@ If SQLite cannot take a write (disk full, read-only, locked past the timeout), s
 | Admin session | `rcp_sess_…` cookie, 24 hours | SHA-256 hash | Everything under `/api/v1/admin`; mutations also need `X-CSRF-Token`. |
 | Admin password | — | argon2id | Log in. |
 
-The source credential appears in the response that creates or rotates an integration and nowhere else. Rotation, device revocation and integration deletion take effect on the next request; revoking a device also closes its open streams.
+The source credential appears in the response that creates or rotates an integration and nowhere else. Rotation, device revocation and integration deletion take effect on the next request; revoking a device also closes its open streams. Deleting an integration deletes its stored messages in the same transaction.
 
 ## Saved before answering
 

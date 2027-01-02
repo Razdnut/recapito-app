@@ -43,6 +43,14 @@ class StorageInstrumentedTest {
         assertEquals(listOf("msg_3"), s.recent(10).map { it.id })
     }
 
+    @Test fun deletingASourceLeavesTheOthersAndTheCursor() {
+        val s = SqlMessageStore(ctx, "test-messages.db")
+        listOf(msg(1), msg(2).copy(integrationId = "int_2"), msg(3)).forEach(s::insert)
+        s.deleteSource("int_1")
+        assertEquals(listOf("int_2"), s.sources().map { it.integrationId })
+        assertEquals(3L, s.cursor())
+    }
+
     @Test fun storePersistsAcrossReopen() {
         val files = listOf(Attachment("door.png", "att_1", "image/png", 9), Attachment("far.png", url = "https://cam.example.com/far.png"))
         SqlMessageStore(ctx, "test-messages.db").also { it.insert(msg(9).copy(attachments = files)); it.setLastContact(123); it.close() }

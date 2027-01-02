@@ -350,12 +350,15 @@ func TestSourceInsertRechecksCredentialAtCommit(t *testing.T) {
 	}
 	on := true
 	st.UpdateIntegration(ctx, integ.ID, nil, &on)
+	if p, _ := st.List(ctx, MessageFilter{}); len(p.Messages) != 1 {
+		t.Fatalf("stored %d messages, want only the first", len(p.Messages))
+	}
 	st.DeleteIntegration(ctx, integ.ID)
 	if _, err := st.InsertSourceMessage(ctx, msgFor(integ, "late"), newCred); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("write to deleted integration = %v", err)
 	}
-	if p, _ := st.List(ctx, MessageFilter{}); len(p.Messages) != 1 {
-		t.Fatalf("stored %d messages, want only the first", len(p.Messages))
+	if p, _ := st.List(ctx, MessageFilter{}); len(p.Messages) != 0 {
+		t.Fatalf("stored %d messages after the integration was deleted, want none", len(p.Messages))
 	}
 }
 
@@ -387,6 +390,10 @@ func TestRetainedByteTotalMatchesRows(t *testing.T) {
 	clk.advance(10 * time.Hour)
 	st.Prune(ctx)
 	check("after retention prune")
+	other, _, _ := st.CreateIntegration(ctx, "Test", "gotify", "")
+	st.InsertMessage(ctx, msgFor(other, "x"))
+	st.DeleteIntegration(ctx, other.ID)
+	check("after deleting an integration")
 	st.ClearMessages(ctx)
 	check("after clear")
 }

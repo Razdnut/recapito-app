@@ -65,6 +65,7 @@ expect "device on the Gotify endpoint" 401 "$(code -X POST -H "X-Gotify-Key: $DE
 expect "device on the shared ingest" 401 "$(code -X POST -H "Authorization: Bearer $DEV_T" "${J[@]}" -d '{"title":"t","text":"x"}' "$BASE/api/v1/ingest")"
 expect "device on admin integrations" 401 "$(code -H "Authorization: Bearer $DEV_T" "$BASE/api/v1/admin/integrations")"
 expect "device creating an integration without permission" 403 "$(code -X POST -H "Authorization: Bearer $DEV_T" "${J[@]}" -d '{"name":"x","protocol":"gotify"}' "$BASE/api/v1/device/integrations")"
+expect "device deleting an integration without permission" 403 "$(code -X DELETE -H "Authorization: Bearer $DEV_T" "$BASE/api/v1/device/integrations?id=$NA_ID")"
 expect "device creating a pairing token" 401 "$(code -X POST -H "Authorization: Bearer $DEV_T" "${J[@]}" -d '{}' "$BASE/api/v1/admin/devices/pairing-token")"
 expect "device revoking a device" 401 "$(code -X DELETE -H "Authorization: Bearer $DEV_T" "$BASE/api/v1/admin/devices/$DEV_ID")"
 expect "pairing token used a second time (4xx)" 4 "$(code -X POST "${J[@]}" -d "{\"pairing_token\":\"$PAIR\",\"device_name\":\"again\",\"platform\":\"android\"}" "$BASE/api/v1/devices/pair" | cut -c1)"

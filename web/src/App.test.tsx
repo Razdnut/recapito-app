@@ -311,12 +311,12 @@ describe("phones", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/v1/admin/devices/dev_1"));
   });
 
-  it("lets a phone create integrations only once marked", async () => {
+  it("lets a phone manage integrations only once marked", async () => {
     const { calls } = fakeServer({ loggedIn: true });
     const user = userEvent.setup();
     window.location.hash = "/phones";
     render(<App />);
-    const box = (await screen.findByRole("checkbox", { name: "Let Pixel 9 create integrations" })) as HTMLInputElement;
+    const box = (await screen.findByRole("checkbox", { name: "Let Pixel 9 create and delete integrations" })) as HTMLInputElement;
     expect(box.checked).toBe(false);
     await user.click(box);
     await waitFor(() => expect(box.checked).toBe(true));

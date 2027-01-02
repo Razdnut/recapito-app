@@ -61,7 +61,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import dev.recapito.app.ui.theme.monoStyle
 
-enum class Glyph { Add, Search, Phone, Back, Clear }
+enum class Glyph { Add, Search, Phone, Back, Clear, Delete }
 
 /** Icons drawn from strokes: the build carries no icon library, and the look uses one thin line weight. */
 private fun DrawScope.glyph(g: Glyph, color: Color) {
@@ -84,6 +84,13 @@ private fun DrawScope.glyph(g: Glyph, color: Color) {
             drawLine(color, Offset(s * 0.88f, s * 0.5f), Offset(s * 0.12f, s * 0.5f), w, StrokeCap.Butt)
             drawLine(color, Offset(s * 0.12f, s * 0.5f), Offset(s * 0.42f, s * 0.2f), w, StrokeCap.Butt)
             drawLine(color, Offset(s * 0.12f, s * 0.5f), Offset(s * 0.42f, s * 0.8f), w, StrokeCap.Butt)
+        }
+        Glyph.Delete -> {
+            drawLine(color, Offset(s * 0.14f, s * 0.26f), Offset(s * 0.86f, s * 0.26f), w, StrokeCap.Butt)
+            drawLine(color, Offset(s * 0.36f, s * 0.13f), Offset(s * 0.64f, s * 0.13f), w, StrokeCap.Butt)
+            drawRect(color, Offset(s * 0.25f, s * 0.26f), Size(s * 0.50f, s * 0.62f), style = Stroke(w))
+            drawLine(color, Offset(s * 0.42f, s * 0.42f), Offset(s * 0.42f, s * 0.72f), w, StrokeCap.Butt)
+            drawLine(color, Offset(s * 0.58f, s * 0.42f), Offset(s * 0.58f, s * 0.72f), w, StrokeCap.Butt)
         }
         Glyph.Clear -> {
             drawLine(color, Offset(s * 0.2f, s * 0.2f), Offset(s * 0.8f, s * 0.8f), w, StrokeCap.Butt)

@@ -84,6 +84,11 @@ class SqlMessageStore(context: Context, name: String = "messages.db") :
     }
 
     @Synchronized
+    override fun deleteSource(integrationId: String) {
+        if (writableDatabase.delete("messages", "integration_id = ?", arrayOf(integrationId)) > 0) changes.update { it + 1 }
+    }
+
+    @Synchronized
     override fun clear() {
         writableDatabase.delete("messages", null, null)
         changes.update { it + 1 }

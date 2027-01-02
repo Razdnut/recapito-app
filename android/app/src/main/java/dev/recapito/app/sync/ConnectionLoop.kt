@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
@@ -29,6 +30,8 @@ class ConnectionLoop(
     private val status: MutableStateFlow<ConnectionStatus>,
     private val backoff: Backoff = Backoff(),
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Removes an integration the server no longer has, with its messages. */
+    private val forgetSource: (String) -> Unit = store::deleteSource,
 ) {
     /** Runs until cancelled or until the server rejects the credential (state [ConnectionState.Revoked]). */
     suspend fun run() {
@@ -69,13 +72,23 @@ class ConnectionLoop(
         when (e.event) {
             "ready" -> {
                 backoff.reset()
-                val gap = JSONObject(e.data).optBoolean("gap_detected")
+                val ready = JSONObject(e.data)
+                val gap = ready.optBoolean("gap_detected")
+                forgetDeleted(ready.optJSONArray("integration_ids"))
                 status.update { it.copy(state = ConnectionState.Connected, gapDetected = it.gapDetected || gap) }
             }
             "message" -> ingest(Message.fromJson(JSONObject(e.data)))
             "message_deleted" -> store.delete(JSONObject(e.data).getString("id"))
             "messages_cleared" -> store.clear()
+            "integration_deleted" -> forgetSource(JSONObject(e.data).getString("integration_id"))
         }
+    }
+
+    // What was deleted while this phone was away. A server older than 0.17.0 sends no list, which says nothing.
+    private fun forgetDeleted(existing: JSONArray?) {
+        if (existing == null) return
+        val ids = (0 until existing.length()).map(existing::getString).toSet()
+        store.sources().filter { it.isIntegration && it.integrationId !in ids }.forEach { forgetSource(it.integrationId) }
     }
 
     private fun ingest(m: Message) {

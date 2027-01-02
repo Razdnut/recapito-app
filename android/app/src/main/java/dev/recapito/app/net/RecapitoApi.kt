@@ -9,7 +9,7 @@ class UnauthorizedException : IOException("Device credential rejected")
 /** The answer did not come from Recapito, for example from the sign-in page of a proxy in front of it. */
 class NotRecapitoException : IOException("The answer is not from Recapito")
 
-/** Whether the server lets this phone create integrations; [Unsupported] on a server older than 0.15.0. */
+/** Whether the server lets this phone create and delete integrations; [Unsupported] on a server older than 0.15.0. */
 enum class CreationAccess { Allowed, NotAllowed, Unsupported }
 
 class ApiException(val status: Int, message: String) : IOException(message)

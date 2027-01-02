@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/device/me", s.handleDeviceMe)
 	mux.HandleFunc("DELETE /api/v1/device/me", s.handleDeviceSelfRevoke)
 	mux.HandleFunc("POST /api/v1/device/integrations", s.handleDeviceCreateIntegration)
+	mux.HandleFunc("DELETE /api/v1/device/integrations", s.handleDeviceDeleteIntegration)
 	mux.HandleFunc("GET /api/v1/messages", s.handleListMessages)
 	mux.HandleFunc("GET /api/v1/attachments/{id}", s.handleAttachment)
 	mux.HandleFunc("GET /api/v1/events/stream", s.handleStream)
