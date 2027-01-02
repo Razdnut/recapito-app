@@ -129,6 +129,21 @@ class RecapitoApp : Application() {
         }
     }
 
+    /**
+     * Deletes an integration on the server and then here. The screen that asks may go away meanwhile:
+     * the event stream reports the deletion too.
+     */
+    suspend fun deleteIntegration(id: String) {
+        api().deleteIntegration(id)
+        withContext(Dispatchers.IO) { forgetSource(id) }
+    }
+
+    private fun forgetSource(id: String) {
+        store.deleteSource(id)
+        settings.forgetSource(id)
+        runCatching { notifications.dismissSource(id) }
+    }
+
     fun finishCreation() { creation.value = CreationState.Idle }
 
     fun dropCreationFailure() = creation.update { if (it is CreationState.Failed) CreationState.Idle else it }
@@ -301,7 +316,7 @@ class RecapitoApp : Application() {
         val creds = loadCredentials() ?: return
         coroutineScope {
             val watch = launch { watchSilence() }
-            ConnectionLoop(HttpApi(creds.serverUrl, creds.deviceToken), store, notifications, status).run()
+            ConnectionLoop(HttpApi(creds.serverUrl, creds.deviceToken), store, notifications, status, forgetSource = ::forgetSource).run()
             watch.cancel()
         }
         if (status.value.state == ConnectionState.Revoked) {

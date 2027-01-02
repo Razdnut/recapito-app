@@ -52,6 +52,16 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if boundsErr == nil {
 		gap, boundsErr = s.st.Gap(r.Context(), after, oldest)
 	}
+	// The integrations that exist now, for a phone that was away when one was
+	// deleted; a later deletion is announced to this subscription.
+	integrations := []string{}
+	if boundsErr == nil {
+		var list []store.Integration
+		list, boundsErr = s.st.Integrations(r.Context())
+		for _, i := range list {
+			integrations = append(integrations, i.ID)
+		}
+	}
 	s.pubMu.Unlock()
 	defer s.hub.Unsubscribe(sub)
 	if !s.stillAuthorized(r, rd) {
@@ -84,8 +94,11 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if boundsErr != nil {
 		return
 	}
-	ready := fmt.Sprintf(`{"type":"ready","server_time":%q,"latest_cursor":%d,"gap_detected":%t,"heartbeat_seconds":%d}`, s.now().Format(time.RFC3339), latest, gap, int(s.cfg.HeartbeatInterval/time.Second))
-	if !send(0, "ready", []byte(ready)) {
+	ready, _ := json.Marshal(map[string]any{
+		"type": "ready", "server_time": s.now().Format(time.RFC3339), "latest_cursor": latest, "gap_detected": gap,
+		"heartbeat_seconds": int(s.cfg.HeartbeatInterval / time.Second), "integration_ids": integrations,
+	})
+	if !send(0, "ready", ready) {
 		return
 	}
 	lastSent := after

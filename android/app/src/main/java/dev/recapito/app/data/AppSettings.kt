@@ -56,6 +56,12 @@ class AppSettings internal constructor(private val prefs: SharedPreferences) {
         muted.value = next
     }
 
+    /** Drops what was kept about an integration that no longer exists. */
+    fun forgetSource(integrationId: String) {
+        if (integrationId in muted.value) setMuted(integrationId, false)
+        prefs.edit().remove(SILENCE_SEEN + integrationId).apply()
+    }
+
     private val quiet = MutableStateFlow(
         QuietHours(prefs.getBoolean(QUIET, false), prefs.getInt(QUIET_FROM, QuietHours().from), prefs.getInt(QUIET_TO, QuietHours().to)),
     )

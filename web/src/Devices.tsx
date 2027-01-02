@@ -81,7 +81,7 @@ export function Devices() {
       </section>
 
       <h2>Paired phones</h2>
-      <p className="muted">A phone reads messages. Tick Can create to let one also add integrations from the app and see their new credentials.</p>
+      <p className="muted">A phone reads messages. Tick Can manage to let one also create integrations from the app, see their new credentials, and delete any integration.</p>
       {devices === null && !error ? (
         <p>Loading…</p>
       ) : devices && devices.length === 0 ? (
@@ -95,7 +95,7 @@ export function Devices() {
                 <th className="wide-only">Paired</th>
                 <th>Last seen</th>
                 <th>Connection</th>
-                <th>Can create</th>
+                <th>Can manage</th>
                 <th />
               </tr>
             </thead>
@@ -112,7 +112,7 @@ export function Devices() {
                         type="checkbox"
                         checked={d.can_create_integrations}
                         onChange={(e) => allowCreating(d.id, e.target.checked)}
-                        aria-label={`Let ${d.name} create integrations`}
+                        aria-label={`Let ${d.name} create and delete integrations`}
                       />
                     </label>
                   </td>

@@ -5,7 +5,7 @@ import "sync"
 
 // Event is one frame for a stream subscriber.
 type Event struct {
-	Kind    string // "message", "message_deleted", "messages_cleared"
+	Kind    string // "message", "message_deleted", "messages_cleared", "integration_deleted"
 	Cursor  int64
 	Payload []byte // JSON for the frame's data line
 }

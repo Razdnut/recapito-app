@@ -101,6 +101,26 @@ class CreateIntegrationTest {
         assertTrue(failure() is NotRecapitoException)
     }
 
+    @Test fun deletingEndsWellAlsoWhenTheIntegrationIsGoneAndOtherwiseSaysWhy() {
+        val path = "/api/v1/device/integrations?id=int_1"
+        fun delete() = runCatching { runBlocking { HttpApi(base, "rcp_dev_x").deleteIntegration("int_1") } }.exceptionOrNull() as Exception?
+        answers[path] = "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+        assertEquals(null, delete())
+        assertEquals("DELETE Bearer rcp_dev_x ", got)
+        answer(path, 404, """{"error":{"code":"not_found","message":"Not found."}}""")
+        assertEquals(null, delete())
+        answer(path, 403, """{"error":{"code":"not_allowed","message":"This phone is not allowed."}}""")
+        assertEquals("This phone is not allowed.", creationFailure(delete()!!, sent = false))
+        answer(path, 405, "Method Not Allowed")
+        assertTrue(creationFailure(delete()!!, sent = false).contains("0.17.0"))
+        answer(path, 404, "<html>Not here</html>")
+        assertTrue(delete() is NotRecapitoException)
+        answer(path, 200, "<html>Sign in</html>")
+        assertTrue(delete() is NotRecapitoException)
+        answers.remove(path)
+        assertTrue(creationFailure(delete()!!, sent = false).contains("Could not reach"))
+    }
+
     @Test fun aLostAnswerWarnsThatTheIntegrationMayExist() {
         assertTrue(creationFailure(failure(), sent = true).contains("may exist already"))
         assertEquals("the request must not be repeated on its own", 1, posts)

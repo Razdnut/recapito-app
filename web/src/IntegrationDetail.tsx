@@ -187,7 +187,7 @@ export function IntegrationDetail({ id, onGone }: { id: string; onGone: () => vo
         )}
         {confirm === "delete" && (
           <div role="alertdialog" aria-label="Confirm delete" className="confirm">
-            <p>The credential is revoked and the integration removed. Its stored messages stay until they expire.</p>
+            <p>The credential is revoked and the integration removed, with its messages here and on every phone. This cannot be undone.</p>
             <button
               type="button"
               className="danger"

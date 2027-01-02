@@ -279,11 +279,19 @@ func (s *Server) handleDeleteIntegration(w http.ResponseWriter, r *http.Request)
 	if _, ok := s.adminAuth(w, r, true); !ok {
 		return
 	}
-	if err := s.st.DeleteIntegration(r.Context(), r.PathValue("id")); err != nil {
+	s.deleteIntegration(w, r, r.PathValue("id"))
+}
+
+// deleteIntegration serves the admin and the phones the admin allows; the caller has checked which.
+func (s *Server) deleteIntegration(w http.ResponseWriter, r *http.Request, id string) {
+	s.pubMu.Lock()
+	defer s.pubMu.Unlock()
+	if err := s.st.DeleteIntegration(r.Context(), id); err != nil {
 		s.storeError(w, "delete integration", err)
 		return
 	}
-	s.hub.DisconnectDevice(ntfyIntegrationKey(r.PathValue("id")))
+	s.hub.DisconnectDevice(ntfyIntegrationKey(id))
+	s.hub.Publish(hub.Event{Kind: "integration_deleted", Payload: []byte(fmt.Sprintf(`{"type":"integration_deleted","integration_id":%q}`, id))})
 	w.WriteHeader(http.StatusNoContent)
 }
 

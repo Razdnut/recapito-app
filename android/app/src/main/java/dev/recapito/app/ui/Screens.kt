@@ -101,6 +101,7 @@ private fun StatusNotices(app: RecapitoApp, canPost: Boolean, onAllow: () -> Uni
 fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSearch: () -> Unit, onPhone: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit) {
     val version by app.store.version.collectAsState()
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     var retry by rememberSaveable { mutableIntStateOf(0) }
     val sources by rememberRead(version to retry) { app.store.sources() }
     val known = (sources as? Read.Ok)?.value.orEmpty()
@@ -108,6 +109,7 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
     val current = known.firstOrNull { it.integrationId == selected }?.integrationId
     val list by rememberRead(Triple(version, current, retry)) { Triple(app.store.query("", current, ListLimit), app.store.count(), app.store.unreadCount(current)) }
     val c = Recapito.colors
+    known.firstOrNull { it.integrationId == deleting }?.let { DeleteIntegrationDialog(app, it) { deleting = null } }
     Column(Modifier.fillMaxSize()) {
         TopBar(actions = {
             IconAction(Glyph.Add, "New integration", onNew, c.headText, Modifier.testTag("new_integration_button"))
@@ -132,7 +134,8 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
                     val (messages, total, unread) = r.value
                     val today = remember(messages) { java.time.LocalDate.now() }
                     val byDay = remember(messages) { groupRepeats(messages).groupBy { dayOf(it.latest) } }
-                    ListSummary(total, unread) { app.markAllRead(current, messages.first().cursor) }
+                    ListSummary(total, unread, { app.markAllRead(current, messages.first().cursor) },
+                        onDelete = if (known.any { it.integrationId == current && it.isIntegration }) ({ deleting = current }) else null)
                     LazyColumn(Modifier.weight(1f).testTag("recent_list")) {
                         if (messages.isEmpty()) item {
                             Column(Modifier.padding(vertical = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -152,9 +155,9 @@ fun MessagesScreen(app: RecapitoApp, canPost: Boolean, onAllow: () -> Unit, onSe
     }
 }
 
-/** The counts above the list and, while something in it is unread, the button that marks it all as read. */
+/** The counts above the list, the button that marks it all as read while something is unread, and the one that deletes the integration in view. */
 @Composable
-private fun ListSummary(total: Int, unread: Int, onMarkAll: () -> Unit) {
+private fun ListSummary(total: Int, unread: Int, onMarkAll: () -> Unit, onDelete: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Column(Modifier.weight(1f)) {
             Text("Stored messages: $total", style = monoStyle(12), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,6 +166,7 @@ private fun ListSummary(total: Int, unread: Int, onMarkAll: () -> Unit) {
                 modifier = Modifier.testTag("unread_count"))
         }
         if (unread > 0) SecondaryButton("Mark all as read", onMarkAll, Modifier.testTag("mark_all_read"))
+        if (onDelete != null) IconAction(Glyph.Delete, "Delete this integration", onDelete, MaterialTheme.colorScheme.error, Modifier.testTag("delete_integration"))
     }
 }
 
@@ -311,6 +315,7 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
     val identity = remember(status.state) { app.vault.identity() }
     val stored by rememberRead(version) { app.store.count() }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     // Battery state changes in system settings while this screen is behind them, so it is read again on return.
     var tick by remember { mutableIntStateOf(0) }
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -355,11 +360,18 @@ fun PhoneScreen(app: RecapitoApp, canPost: Boolean, onBack: () -> Unit, openNoti
                 SectionTitle("Sources")
                 for (source in known) {
                     val off = source.integrationId in muted
-                    SwitchRow(source.name.ifBlank { "Unnamed source" },
-                        if (off) "Muted. Its messages still arrive in the list." else "Notifies",
-                        !off, { app.settings.setMuted(source.integrationId, !it) },
-                        Modifier.testTag("source_switch_${source.integrationId}"))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                        Column(Modifier.weight(1f)) {
+                            SwitchRow(source.name.ifBlank { "Unnamed source" },
+                                if (off) "Muted. Its messages still arrive in the list." else "Notifies",
+                                !off, { app.settings.setMuted(source.integrationId, !it) },
+                                Modifier.testTag("source_switch_${source.integrationId}"))
+                        }
+                        if (source.isIntegration) IconAction(Glyph.Delete, "Delete ${source.name.ifBlank { "this integration" }}", { deleting = source.integrationId },
+                            MaterialTheme.colorScheme.error, Modifier.testTag("source_delete_${source.integrationId}"))
+                    }
                 }
+                known.firstOrNull { it.integrationId == deleting }?.let { DeleteIntegrationDialog(app, it) { deleting = null } }
             }
 
             SectionTitle("Theme")

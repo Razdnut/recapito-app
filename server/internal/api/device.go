@@ -90,17 +90,32 @@ func (s *Server) handleDeviceMe(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleDeviceCreateIntegration lets a phone add an integration when the admin
-// allowed that phone to. It can neither list, change nor delete one.
+// allowed that phone to.
 func (s *Server) handleDeviceCreateIntegration(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.deviceAuth(w, r)
 	if !ok {
 		return
 	}
 	if !d.CanCreateIntegrations {
-		writeError(w, http.StatusForbidden, "not_allowed", "This phone is not allowed to create integrations. Allow it on the Phones page.")
+		writeError(w, http.StatusForbidden, "not_allowed", "This phone is not allowed to create integrations. Tick Can manage for it on the Phones page.")
 		return
 	}
 	s.createIntegration(w, r)
+}
+
+// handleDeviceDeleteIntegration lets a phone the admin allows delete any
+// integration. The id is in the query, not the path, so that a proxy rule that
+// lets phones through to create integrations also covers deleting them.
+func (s *Server) handleDeviceDeleteIntegration(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.deviceAuth(w, r)
+	if !ok {
+		return
+	}
+	if !d.CanCreateIntegrations {
+		writeError(w, http.StatusForbidden, "not_allowed", "This phone is not allowed to delete integrations. Tick Can manage for it on the Phones page.")
+		return
+	}
+	s.deleteIntegration(w, r, r.URL.Query().Get("id"))
 }
 
 func (s *Server) handleDeviceSelfRevoke(w http.ResponseWriter, r *http.Request) {

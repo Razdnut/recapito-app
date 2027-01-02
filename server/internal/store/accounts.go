@@ -313,16 +313,25 @@ func (s *Store) RotateIntegration(ctx context.Context, id string) (Integration, 
 	return i, cred, tx.Commit()
 }
 
-// DeleteIntegration removes an integration; its stored messages stay until retention removes them.
+// DeleteIntegration removes an integration with its stored messages, so that a
+// phone that was away cannot fetch them and bring the integration back.
 func (s *Store) DeleteIntegration(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM integrations WHERE id = ?", id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, "DELETE FROM integrations WHERE id = ?", id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE integration_id = ?", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Device is a paired phone.
@@ -333,7 +342,7 @@ type Device struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSeenAt time.Time  `json:"last_seen_at"`
 	RevokedAt  *time.Time `json:"-"`
-	// CanCreateIntegrations is the one thing beyond reading a phone may do, and only when the admin allows it.
+	// CanCreateIntegrations lets the phone create and delete integrations, the one thing beyond reading it may do, and only when the admin allows it.
 	CanCreateIntegrations bool `json:"can_create_integrations"`
 }
 
@@ -443,7 +452,7 @@ func (s *Store) TouchDevice(ctx context.Context, id string) error {
 	return err
 }
 
-// SetDeviceCanCreate allows or stops a phone creating integrations.
+// SetDeviceCanCreate allows or stops a phone creating and deleting integrations.
 func (s *Store) SetDeviceCanCreate(ctx context.Context, id string, allowed bool) (Device, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -84,7 +84,7 @@ class Notifications(
             .setPriority(compatPriority(m.priority))
             .setAutoCancel(true)
             .setContentIntent(openMessage(m.id))
-            .addExtras(Bundle().apply { putString(MESSAGE_ID, m.id) })
+            .addExtras(Bundle().apply { putString(MESSAGE_ID, m.id); putString(SOURCE_ID, m.integrationId) })
             // Still posted, so nothing is missed: it just arrives without sound or vibration.
             .setSilent(quiet() && m.priority != MappedPriority.URGENT)
         for (action in actions(m, hidden)) when (action) {
@@ -161,6 +161,10 @@ class Notifications(
     /** Clears the notification that shows message [id], if one does. */
     fun dismiss(id: String) = cancelWhere { it.notification.extras.getString(MESSAGE_ID) == id }
 
+    /** Clears every notification about one source, its silence alert included. */
+    fun dismissSource(integrationId: String) =
+        cancelWhere { it.notification.extras.getString(SOURCE_ID) == integrationId || it.id == silenceId(integrationId) }
+
     private fun cancelWhere(match: (StatusBarNotification) -> Boolean) =
         manager.activeNotifications.filter(match).forEach { manager.cancel(it.tag, it.id) }
 
@@ -219,6 +223,7 @@ class Notifications(
 
         /** Extra that names the message a notification shows; a repeat replaces it with the newer one. */
         private const val MESSAGE_ID = "dev.recapito.app.MESSAGE_ID"
+        private const val SOURCE_ID = "dev.recapito.app.SOURCE_ID"
 
         /** Scheme of the addresses that name a stored message inside the app's own intents. */
         const val MESSAGE_SCHEME = "recapito-message"
